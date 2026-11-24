@@ -2261,7 +2261,7 @@ row's removal fires `ItemChanged` (`DeleteSettings`, `NEW_OBJECT_SETTING`), and 
 row at once, so `GetChildren` read the freed object. Deleting a multi-part object -- the list's Delete, Mesh boolean,
 MCP's `merge_parts` and `delete_object` -- crashed when the freed memory had been reused (2026-11-23, a two-part
 Assembly; reproduced on the dev build, one run in two). Ours reads it only while the model still holds it
-(`live_model_object`, comparing pointers, so a freed one is never read); a row whose object is gone keeps the list's
+(`ObjectDataViewModel::live_model_object`, comparing pointers, so a freed one is never read); a row whose object is gone keeps the list's
 order. Offered upstream as PR OrcaSlicer/OrcaSlicer#17825 (2026-11-23). On a 0, upstream changed that read: check that it no
 longer dereferences the row's object during a delete, take upstream's, and re-run `slic3rutils_tests "[ObjectList]"`, then
 merge_parts a two-part object several times on macOS.
