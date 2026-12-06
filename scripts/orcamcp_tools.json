@@ -1326,7 +1326,7 @@
     },
     {
       "category": "Filaments & colour",
-      "description": "List all filament slots (physical and mixed/virtual), extruder count, and filament-to-extruder map.",
+      "description": "List all filament slots (physical and mixed/virtual), extruder count, and filament-to-extruder map. Each slot reports its plate colour as set_filament_color writes it: color, colors, and color_kind (solid, coextruded, gradient).",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {},
@@ -3881,12 +3881,27 @@
     },
     {
       "category": "Filaments & colour",
-      "description": "Set the colour of a filament slot as the plate shows it (sidebar swatch, 3D view, flush calculation). #RRGGBB or #RRGGBBAA. This is the project's per-slot colour, not the preset's. It is saved for the selected printer, so switching to another printer and back brings it back. A gradient slot becomes this one flat colour, and the response then has flattened: true.",
+      "description": "Set the colour of a filament slot as the sidebar's colour picker makes it (the plate's per-slot colour: swatch, 3D view, flush calculation). Send color for one flat #RRGGBB / #RRGGBBAA colour, or colors -- two to seven #RRGGBB / #RRGGBBAA colours -- with kind: coextruded (the default) prints them side by side along the strand, gradient blends from one to the next. Exactly one of color / colors; kind only goes with colors. This is the project's per-slot colour, not the preset's. It is saved for the selected printer, so switching to another printer and back brings it back. A color over a co-extruded or gradient slot flattens it to that one colour, and the response then has flattened: true.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
           "color": {
-            "description": "#RRGGBB or #RRGGBBAA",
+            "description": "One flat colour: #RRGGBB or #RRGGBBAA. Use this or colors.",
+            "type": "string"
+          },
+          "colors": {
+            "description": "Two to seven #RRGGBB / #RRGGBBAA colours for a multi-colour slot, as the picker's colour blocks, first to last along the strand. Use this or color.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "description": "How the colors print: side by side along the strand (coextruded, default) or blended from one to the next (gradient). Only with colors.",
+            "enum": [
+              "coextruded",
+              "gradient"
+            ],
             "type": "string"
           },
           "slot": {
@@ -3896,8 +3911,7 @@
           }
         },
         "required": [
-          "slot",
-          "color"
+          "slot"
         ],
         "type": "object"
       },

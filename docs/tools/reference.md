@@ -80,21 +80,28 @@ about 5 KB). With `all`, everything (about 28 KB).
 ---
 
 ### set_filament_color
-Set the colour of a filament slot **as the plate shows it** — the sidebar swatch, the 3D view and
-the flush calculation all read the project's per-slot colour. `apply_config` with `filament_colour`
-edits the filament *preset* instead, which is why "paint it white" could not be completed before
-this tool existed.
+Set the colour of a filament slot **as the sidebar's colour picker makes it** (upstream #17541) —
+the sidebar swatch, the 3D view and the flush calculation all read the project's per-slot colour.
+`apply_config` with `filament_colour` edits the filament *preset* instead, which is why "paint it
+white" could not be completed before this tool existed. Send one flat colour (`color`), or a
+multi-colour strand: `colors` holds two to seven colours, first to last along the strand, and
+`kind` says how they print — `coextruded` (the default) puts them side by side like dual-colour
+silk, `gradient` blends from one to the next. Exactly one of `color` / `colors`; `kind` only with
+`colors`.
 
 **Parameters:**
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `slot` | integer | Yes | Filament slot, 1-based |
-| `color` | string | Yes | `#RRGGBB` or `#RRGGBBAA` |
+| `color` | string | One of the two | One flat colour: `#RRGGBB` or `#RRGGBBAA` |
+| `colors` | array | One of the two | Two to seven `#RRGGBB` / `#RRGGBBAA`, as the picker's colour blocks |
+| `kind` | string | No | `coextruded` (default) or `gradient`; only with `colors` |
 
-**Example:** `{"name": "set_filament_color", "arguments": {"slot": 4, "color": "#FFFFFF"}}`
+**Example:** `{"name": "set_filament_color", "arguments": {"slot": 4, "colors": ["#FF0000", "#0000FF"], "kind": "gradient"}}`
 
-**Returns:** `{"status": "success", "slot": 4, "color": "#FFFFFF", "previous_color": "#BEBEBE"}`,
-plus `"flattened": true` when the slot held a gradient (multi-colour) that this flat colour replaced.
+**Returns:** `{"status": "success", "slot": 4, "color": "#FF0000", "colors": ["#FF0000", "#0000FF"], "kind": "gradient", "previous": {"color": "#BEBEBE", "colors": ["#BEBEBE"], "kind": "solid"}}`,
+plus `"flattened": true` when a single `color` replaced a co-extruded or gradient slot.
+`get_filaments` reports each slot's `colors` and `color_kind` in the same words.
 Pair it with `select_preset` (`type: filament`, `slot`) to put a material on the spool, then
 `paint_object` or `set_object_filament` to use it.
 

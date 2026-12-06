@@ -1,5 +1,3 @@
-#include <cctype>
-#include <regex>
 // src/slic3r/GUI/OrcaMCP/OrcaMCPFilamentTools.cpp
 #include "OrcaMCPServer.hpp"
 #include "OrcaMCPCommon.hpp"
@@ -171,7 +169,9 @@ void OrcaMCPServer::register_filament_tools()
         "get_filaments",
         ToolCategory::FilamentsColour,
         "Filament slots, mixed slots, extruders",
-        "List all filament slots (physical and mixed/virtual), extruder count, and filament-to-extruder map.",
+        "List all filament slots (physical and mixed/virtual), extruder count, and filament-to-extruder map. Each "
+        "slot reports its plate colour as set_filament_color writes it: color, colors, and color_kind "
+        "(solid, coextruded, gradient).",
         {{"type", "object"}, {"properties", nlohmann::json::object()}},
         [](const nlohmann::json&) -> nlohmann::json {
             return run_on_main_thread([]() -> nlohmann::json {
@@ -457,48 +457,104 @@ void OrcaMCPServer::register_filament_tools()
         "set_filament_color",
         ToolCategory::FilamentsColour,
         "Set a slot's color as the plate shows it",
-        "Set the colour of a filament slot as the plate shows it (sidebar swatch, 3D view, flush "
-        "calculation). #RRGGBB or #RRGGBBAA. This is the project's per-slot colour, not the preset's. It is "
-        "saved for the selected printer, so switching to another printer and back brings it back. A "
-        "gradient slot becomes this one flat colour, and the response then has flattened: true.",
+        "Set the colour of a filament slot as the sidebar's colour picker makes it (the plate's "
+        "per-slot colour: swatch, 3D view, flush calculation). Send color for one flat #RRGGBB / "
+        "#RRGGBBAA colour, or colors -- two to seven #RRGGBB / #RRGGBBAA colours -- with kind: "
+        "coextruded (the default) prints them side by side along the strand, gradient blends from "
+        "one to the next. Exactly one of color / colors; kind only goes with colors. This is the "
+        "project's per-slot colour, not the preset's. It is saved for the selected printer, so "
+        "switching to another printer and back brings it back. A color over a co-extruded or "
+        "gradient slot flattens it to that one colour, and the response then has flattened: true.",
         {
             {"type", "object"},
             {"properties", {
                 {"slot", {{"type", "integer"}, {"minimum", 1}, {"description", "Filament slot, 1-based"}}},
-                {"color", {{"type", "string"}, {"description", "#RRGGBB or #RRGGBBAA"}}}
+                {"color", {{"type", "string"}, {"description", "One flat colour: #RRGGBB or #RRGGBBAA. Use this or colors."}}},
+                {"colors", {
+                    {"type", "array"},
+                    {"items", {{"type", "string"}}},
+                    {"description", "Two to seven #RRGGBB / #RRGGBBAA colours for a multi-colour slot, as the picker's "
+                                    "colour blocks, first to last along the strand. Use this or color."}
+                }},
+                {"kind", {
+                    {"type", "string"},
+                    {"enum", {"coextruded", "gradient"}},
+                    {"description", "How the colors print: side by side along the strand (coextruded, default) "
+                                    "or blended from one to the next (gradient). Only with colors."}
+                }}
             }},
-            {"required", {"slot", "color"}}
+            {"required", {"slot"}}
         },
         [](const nlohmann::json& params) -> nlohmann::json {
             if (!params.contains("slot") || !params["slot"].is_number_integer())
-                return nlohmann::json{{"status", "error"}, {"message", "slot must be an integer"}};
-            if (!params.contains("color") || !params["color"].is_string())
-                return nlohmann::json{{"status", "error"}, {"message", "color must be a string like #FFFFFF"}};
-            const int   slot  = params["slot"];
-            std::string color = params["color"].get<std::string>();
-            static const std::regex hex(R"(^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$)");
-            if (!std::regex_match(color, hex))
-                return nlohmann::json{{"status", "error"}, {"message", "color must be #RRGGBB or #RRGGBBAA"}};
-            for (char& c : color) c = char(std::toupper(static_cast<unsigned char>(c)));
-            return run_on_main_thread([slot, color]() -> nlohmann::json {
+                return error_response("slot must be an integer");
+            const int slot = params["slot"].get<int>();
+
+            const bool has_color  = params.contains("color");
+            const bool has_colors = params.contains("colors");
+            if (has_color && has_colors)
+                return error_response("send color or colors, not both: color is one flat colour, colors is two or more");
+            if (!has_color && !has_colors)
+                return error_response("send color (#RRGGBB or #RRGGBBAA) or colors (two to seven of them for a co-extruded or gradient slot)");
+
+            bool gradient = false;
+            if (params.contains("kind")) {
+                if (!params["kind"].is_string())
+                    return error_response("kind must be \"coextruded\" or \"gradient\"");
+                const std::string kind = params["kind"].get<std::string>();
+                if (kind != "coextruded" && kind != "gradient")
+                    return error_response("kind must be \"coextruded\" or \"gradient\"; got \"" + kind + "\"");
+                if (!has_colors)
+                    return error_response("kind only goes with colors: a color alone is always a solid");
+                gradient = kind == "gradient";
+            }
+
+            std::vector<std::string> colors;
+            if (has_color) {
+                if (!params["color"].is_string())
+                    return error_response("color must be a string like #FFFFFF");
+                colors.push_back(params["color"].get<std::string>());
+            } else {
+                if (!params["colors"].is_array())
+                    return error_response("colors must be an array of #RRGGBB or #RRGGBBAA colours");
+                for (const auto& value : params["colors"]) {
+                    if (!value.is_string())
+                        return error_response("colors must hold only #RRGGBB or #RRGGBBAA strings; got " + value.dump());
+                    colors.push_back(value.get<std::string>());
+                }
+                if (colors.size() < 2)
+                    return error_response("colors needs two or more colours: send color for one flat colour");
+            }
+            const std::string argument = has_color ? "color" : "colors";
+
+            return run_on_main_thread([slot, colors, gradient, argument]() -> nlohmann::json {
                 const DynamicPrintConfig& project_config = wxGetApp().preset_bundle->project_config;
                 const auto* head = project_config.option<ConfigOptionStrings>("filament_colour");
                 if (head == nullptr || slot < 1 || size_t(slot) > head->values.size())
                     return nlohmann::json{{"status", "error"},
                                           {"message", "slot out of range; the project has " + std::to_string(head ? head->values.size() : 0) + " filament slot(s)"}};
-                const size_t      idx = size_t(slot - 1);
-                const std::string was = head->values[idx];
+                const size_t idx = size_t(slot - 1);
+                const ProjectFilamentColor previous = read_project_filament_color(project_config, idx);
 
-                // The shared write: all three colour keys (a gradient slot becomes this one flat
-                // colour, and the response says so), the plater's refresh, the project-dirty flag,
-                // the mixed swatches, the per-printer snapshot and the background process.
+                // The shared write: all three colour keys in the picker's encoding (a solid over a
+                // multi-colour slot flattens it, and the response says so), the plater's refresh,
+                // the project-dirty flag, the mixed swatches, the per-printer snapshot and the
+                // background process.
                 bool        flattened = false;
                 std::string error;
-                if (!OrcaMCPPresetConfigUtils::WriteProjectFilamentColor(idx, color, flattened, error))
+                if (!OrcaMCPPresetConfigUtils::WriteProjectFilamentColor(idx, colors, gradient, argument, flattened, error))
                     return nlohmann::json{{"status", "error"}, {"message", error}};
                 OrcaMCPPresetConfigUtils::NotifyFilamentColorChanged(idx);
 
-                nlohmann::json r = {{"status", "success"}, {"slot", slot}, {"color", color}, {"previous_color", was}};
+                const ProjectFilamentColor after = read_project_filament_color(project_config, idx);
+                nlohmann::json r = {{"status", "success"},
+                                    {"slot", slot},
+                                    {"color", after.head},
+                                    {"colors", after.colors},
+                                    {"kind", filament_color_kind(after)},
+                                    {"previous", {{"color", previous.head},
+                                                  {"colors", previous.colors},
+                                                  {"kind", filament_color_kind(previous)}}}};
                 if (flattened)
                     r["flattened"] = true;
                 r["active_warnings"] = get_active_warnings_json(wxGetApp().plater());

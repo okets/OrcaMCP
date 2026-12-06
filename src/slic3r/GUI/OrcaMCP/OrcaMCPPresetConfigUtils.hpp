@@ -33,6 +33,40 @@ const std::vector<std::string>& filament_colour_keys();
 
 struct PresetInstallPlan;
 
+// One filament slot's colour as project_config keeps it: the three keys the sidebar's colour picker
+// writes together (PlaterPresetComboBox::sync_colour_config).
+struct ProjectFilamentColor
+{
+    std::string head;                // filament_colour: the first colour, what the list and the swatch lead with
+    std::vector<std::string> colors; // filament_multi_colour split on its spaces; one colour is a solid
+    std::string type;                // filament_colour_type: "0" blends the colours (gradient), "1" prints them side by side
+};
+
+// The picker's own words for what a slot's colour is: "solid", "coextruded", "gradient". A slot is
+// multi-colour only when it actually holds two or more colours, the way filament_color_picker_value
+// (PresetComboBoxes.cpp) reads it -- filament_colour_type "1" covers both a solid and a co-extruded.
+std::string filament_color_kind(const ProjectFilamentColor& color);
+
+// One slot's three keys as they are now. An empty multi entry reads as the head colour alone, as
+// the picker's reader does. Pure over a config; no app.
+ProjectFilamentColor read_project_filament_color(const DynamicPrintConfig& project, size_t config_index);
+
+// What the picker's write would make of a request {colors, gradient}, as of upstream #17541 (a slot
+// takes one solid colour, two to COLOR_PICKER_MAX_GRADIENT_COLORS co-extruded colours side by side
+// along the strand, or the same spread as a gradient blend): the head is the first colour, the
+// colours join with a single space, and filament_colour_type is "0" for a gradient, "1" otherwise.
+// Colours are validated (#RRGGBB or #RRGGBBAA) and upper-cased on the way in. `argument` names the
+// caller's argument in a refusal: "color" asks for exactly one colour, "colors" for two or more.
+// `flattened` says `current` held more than one colour and this write leaves the slot with one.
+// Returns false with `error` naming what to send and `next` untouched. Pure; no app.
+bool plan_project_filament_color(const ProjectFilamentColor&  current,
+                                 const std::vector<std::string>& colors,
+                                 bool                         gradient,
+                                 const std::string&           argument,
+                                 ProjectFilamentColor&        next,
+                                 bool&                        flattened,
+                                 std::string&                 error);
+
 } // namespace OrcaMCP
 
 // What get_presets was asked for. The full preset list with every config key is ~1.9 MB, which no
@@ -208,10 +242,16 @@ public:
     // filament_colour_type together, then RefreshAfterProjectConfigChange(). `config_index` is the
     // 0-based project_config index, NOT a position in combos_filament() -- that list holds only the
     // physical slots, so the two differ as soon as a mixed slot exists.
-    // `flattened` comes back true when the slot held a multi-colour (gradient) that this replaced
-    // with one flat colour. Returns false with `error` set and nothing written on a bad index.
+    // `flattened` comes back true when the slot held more than one colour (a gradient or a
+    // co-extruded strand) that this replaced with one flat colour. Returns false with `error` set
+    // and nothing written on a bad index or a request plan_project_filament_color refuses.
     static bool WriteProjectFilamentColor(size_t config_index, const std::string& color, bool& flattened,
                                           std::string& error);
+    // The same write for a multi-colour request: `colors` become the slot's colours as the picker
+    // writes them (a gradient blends, otherwise they print co-extruded), `argument` naming the
+    // caller's argument in the refusals.
+    static bool WriteProjectFilamentColor(size_t config_index, const std::vector<std::string>& colors, bool gradient,
+                                          const std::string& argument, bool& flattened, std::string& error);
     // The same write, without the refresh, for a caller changing several slots at once: stage each
     // slot, then call RefreshAfterProjectConfigChange() exactly once. Matching a four-slot material
     // station otherwise rebuilt both filament lists, re-evaluated the project's dirty state and
@@ -222,6 +262,8 @@ public:
     // the next launch and then silently reverts.
     static bool StageProjectFilamentColor(size_t config_index, const std::string& color, bool& flattened,
                                           std::string& error);
+    static bool StageProjectFilamentColor(size_t config_index, const std::vector<std::string>& colors, bool gradient,
+                                          const std::string& argument, bool& flattened, std::string& error);
     static void SelectPreset(const std::string& type, const std::string& presetName);
     // Switches the printer preset as SelectPreset does and reports what the switch left in the plate's
     // filament slots, which upstream may have replaced (see printer_switch_color_sources):

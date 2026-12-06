@@ -95,3 +95,33 @@ TEST_CASE("printer_control refuses set_temperature with nothing to set, and send
     CHECK(refusal("printer_control", {{"action", "set_temperature"}, {"nozzles", {{"tool", 0}}}}) ==
           "nozzles must be an array of {tool, temp}");
 }
+
+TEST_CASE("set_filament_color refuses a color and a colors together, and neither alone",
+          "[McpArgumentValues][orcamcp]")
+{
+    // Refused before the app is read: the slot list, the hex guard and the picker's colour keys
+    // all live behind run_on_main_thread.
+    CHECK(refusal("set_filament_color", {{"slot", 1}, {"color", "#FF0000"}, {"colors", {"#FF0000", "#00FF00"}}}) ==
+          "send color or colors, not both: color is one flat colour, colors is two or more");
+    CHECK(refusal("set_filament_color", {{"slot", 1}}) ==
+          "send color (#RRGGBB or #RRGGBBAA) or colors (two to seven of them for a co-extruded or gradient slot)");
+}
+
+TEST_CASE("set_filament_color refuses a kind that colors was not sent for", "[McpArgumentValues][orcamcp]")
+{
+    CHECK(refusal("set_filament_color", {{"slot", 1}, {"color", "#FF0000"}, {"kind", "gradient"}}) ==
+          "kind only goes with colors: a color alone is always a solid");
+    CHECK(refusal("set_filament_color", {{"slot", 1}, {"colors", {"#FF0000", "#00FF00"}}, {"kind", "blend"}}) ==
+          "kind must be \"coextruded\" or \"gradient\"; got \"blend\"");
+}
+
+TEST_CASE("set_filament_color refuses a colors list that is not two or more colours",
+          "[McpArgumentValues][orcamcp]")
+{
+    // An empty list is refused, not read as "one colour" or "no change".
+    const std::string one_is_not_a_strand = "colors needs two or more colours: send color for one flat colour";
+    CHECK(refusal("set_filament_color", {{"slot", 1}, {"colors", json::array()}}) == one_is_not_a_strand);
+    CHECK(refusal("set_filament_color", {{"slot", 1}, {"colors", {"#FF0000"}}}) == one_is_not_a_strand);
+    CHECK(refusal("set_filament_color", {{"slot", 1}, {"colors", "#FF0000 #00FF00"}}) ==
+          "colors must be an array of #RRGGBB or #RRGGBBAA colours");
+}

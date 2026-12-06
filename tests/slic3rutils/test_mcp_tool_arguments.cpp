@@ -78,8 +78,10 @@ TEST_CASE("An argument a tool does not take is refused, naming it and every argu
 
 TEST_CASE("A required argument left out is refused, naming it", "[McpToolArguments][orcamcp][tools]")
 {
-    CHECK(refusal("set_filament_color", {{"slot", 1}}) ==
-          "set_filament_color is missing its required argument \"color\". Its arguments: slot, color.");
+    // color became optional when colors arrived (upstream #17541): exactly one of the two is the
+    // handler's job, the schema only requires the slot.
+    CHECK(refusal("set_filament_color", {{"color", "#FF0000"}}) ==
+          "set_filament_color is missing its required argument \"slot\". Its arguments: slot, color, colors, kind.");
 }
 
 TEST_CASE("A misspelled required argument is refused as both unknown and missing", "[McpToolArguments][orcamcp][tools]")

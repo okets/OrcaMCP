@@ -45,11 +45,17 @@ nlohmann::json describe_filaments()
         std::string displayed_type;
         std::string type = full.get_filament_type(displayed_type, int(i));
 
+        // The slot's colour as the plate shows it, in the set_filament_color words: one head colour,
+        // the strand behind it, and whether that is solid, co-extruded or a gradient (upstream #17541).
+        const ProjectFilamentColor slot_color = read_project_filament_color(proj, i);
+
         nlohmann::json f = {
             {"slot", int(i + 1)},
             {"preset", pb->filament_presets[i]},
             {"type", type},
-            {"color", opt_str_at(proj, "filament_colour", i)},
+            {"color", slot_color.head},
+            {"colors", slot_color.colors},
+            {"color_kind", filament_color_kind(slot_color)},
             {"is_mixed", pb->is_mixed_filament(i)}
         };
         if (pb->is_mixed_filament(i)) {

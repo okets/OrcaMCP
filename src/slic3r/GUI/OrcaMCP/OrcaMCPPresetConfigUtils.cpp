@@ -11,6 +11,7 @@
 #include "slic3r/GUI/Plater.hpp"
 #include "slic3r/GUI/PresetComboBoxes.hpp"
 #include "slic3r/GUI/PartPlate.hpp"
+#include "slic3r/GUI/ColorPickerDialog.hpp" // COLOR_PICKER_MAX_GRADIENT_COLORS, the picker's colour-block limit
 #include "slic3r/GUI/Jobs/OrientJob.hpp"
 #include "libslic3r/PrintConfig.hpp"
 #include "libslic3r/AppConfig.hpp"
@@ -23,6 +24,7 @@
 #include <boost/algorithm/string/predicate.hpp>
 #include <cctype>
 #include <memory>
+#include <sstream>
 
 namespace Slic3r { namespace GUI {
 
@@ -53,11 +55,98 @@ const std::vector<std::string>& filament_colour_keys()
     return keys;
 }
 
+namespace {
+
+// filament_multi_colour holds a slot's colours joined with single spaces, the way the picker's
+// sync_colour_config writes them. Empty fields between them carry no colour.
+std::vector<std::string> split_multi_colour(const std::string& joined)
+{
+    std::vector<std::string> colors;
+    std::istringstream       stream(joined);
+    for (std::string color; stream >> color;)
+        colors.push_back(color);
+    return colors;
+}
+
+} // namespace
+
+std::string filament_color_kind(const ProjectFilamentColor& color)
+{
+    if (color.colors.size() < 2)
+        return "solid";
+    return color.type == "0" ? "gradient" : "coextruded";
+}
+
+ProjectFilamentColor read_project_filament_color(const DynamicPrintConfig& project, size_t config_index)
+{
+    ProjectFilamentColor slot;
+    if (const auto* head = project.option<ConfigOptionStrings>("filament_colour"); head && config_index < head->values.size())
+        slot.head = head->values[config_index];
+    if (const auto* multi = project.option<ConfigOptionStrings>("filament_multi_colour"); multi && config_index < multi->values.size())
+        slot.colors = split_multi_colour(multi->values[config_index]);
+    // The picker's reader treats an empty multi entry as the head colour alone (filament_color_picker_value).
+    if (slot.colors.empty() && !slot.head.empty())
+        slot.colors.push_back(slot.head);
+    if (const auto* type = project.option<ConfigOptionStrings>("filament_colour_type"); type && config_index < type->values.size())
+        slot.type = type->values[config_index];
+    return slot;
+}
+
+bool plan_project_filament_color(const ProjectFilamentColor&     current,
+                                 const std::vector<std::string>& colors,
+                                 bool                            gradient,
+                                 const std::string&              argument,
+                                 ProjectFilamentColor&           next,
+                                 bool&                           flattened,
+                                 std::string&                    error)
+{
+    flattened = false;
+    const bool single = argument == "color";
+    if (single ? colors.size() != 1 : colors.size() < 2) {
+        error = single ? "color takes exactly one colour: for two or more colours send colors"
+                       : "colors needs two or more colours: send color for one flat colour";
+        return false;
+    }
+    if (!single && colors.size() > COLOR_PICKER_MAX_GRADIENT_COLORS) {
+        error = "colors takes at most " + std::to_string(COLOR_PICKER_MAX_GRADIENT_COLORS) +
+                " colours, as the colour picker allows; " + std::to_string(colors.size()) + " were sent";
+        return false;
+    }
+    std::vector<std::string> upper;
+    upper.reserve(colors.size());
+    for (size_t i = 0; i < colors.size(); ++i) {
+        if (!is_hex_color(colors[i], /*allow_alpha=*/true)) {
+            error = single ? argument + " must be #RRGGBB or #RRGGBBAA"
+                           : argument + "[" + std::to_string(i) + "] must be #RRGGBB or #RRGGBBAA; got \"" + colors[i] + "\"";
+            return false;
+        }
+        std::string up = colors[i];
+        for (char& c : up)
+            c = char(std::toupper(static_cast<unsigned char>(c)));
+        upper.push_back(std::move(up));
+    }
+    if (gradient && upper.size() < 2) {
+        error = "a gradient blends between two or more colours: send two or more colours in colors";
+        return false;
+    }
+    // The picker's encoding (PlaterPresetComboBox::sync_colour_config): head first, colours joined
+    // with a single space, filament_colour_type "0" for a gradient and "1" otherwise -- which covers
+    // both a solid and a co-extruded strand; the colour count tells them apart.
+    next.head   = upper.front();
+    next.colors = std::move(upper);
+    next.type   = gradient ? "0" : "1";
+    // A slot that showed two or more colours and is left with one lost its strand: say so.
+    flattened = current.colors.size() > 1 && next.colors.size() < 2;
+    return true;
+}
+
 } // namespace OrcaMCP
 
 namespace {
 // Defined below, next to WriteProjectFilamentColor, which is its other caller.
 bool sync_filament_color_keys(size_t config_index, const std::string& color, bool& flattened, std::string& error);
+bool sync_filament_color_keys(size_t config_index, const std::vector<std::string>& colors, bool gradient,
+                              const std::string& argument, bool& flattened, std::string& error);
 
 // Every value of a colour-typed option must be a real "#RRGGBB" (or "#RRGGBBAA"); an empty value
 // means "no colour assigned" and is allowed, as extruder_colour's own default is empty.
@@ -653,12 +742,16 @@ namespace {
 
 // filament_colour alone is only a third of a colour: filament_multi_colour is what the swatch and
 // the sync paths read, and filament_colour_type says whether the slot is a gradient. Writing one
-// without the others leaves the sidebar showing a different colour from the preview. No refresh
-// here -- the two callers each already do exactly one.
-bool sync_filament_color_keys(size_t config_index, const std::string& color, bool& flattened, std::string& error)
+// without the others leaves the sidebar showing a different colour from the preview. The encoding
+// and the refusals are plan_project_filament_color's; this only holds the config. No refresh
+// here -- the callers each already do exactly one.
+bool sync_filament_color_keys(size_t                      config_index,
+                              const std::vector<std::string>& colors,
+                              bool                        gradient,
+                              const std::string&          argument,
+                              bool&                       flattened,
+                              std::string&                error)
 {
-    flattened = false;
-
     DynamicPrintConfig& project     = wxGetApp().preset_bundle->project_config;
     auto*               colour      = project.option<ConfigOptionStrings>("filament_colour");
     auto*               multi       = project.option<ConfigOptionStrings>("filament_multi_colour", true);
@@ -671,12 +764,47 @@ bool sync_filament_color_keys(size_t config_index, const std::string& color, boo
     while (multi->values.size() <= config_index) multi->values.push_back(std::string());
     while (colour_type->values.size() <= config_index) colour_type->values.push_back("1");
 
-    // "0" is the gradient/multi-colour type; a single flat colour replaces it, and the caller is
-    // told so it can say what it did rather than quietly discarding a spool's second colour.
-    flattened = colour_type->values[config_index] == "0";
+    const OrcaMCP::ProjectFilamentColor current{colour->values[config_index],
+                                                OrcaMCP::split_multi_colour(multi->values[config_index]),
+                                                colour_type->values[config_index]};
+    OrcaMCP::ProjectFilamentColor       next;
+    if (!OrcaMCP::plan_project_filament_color(current, colors, gradient, argument, next, flattened, error))
+        return false;
 
-    colour->values[config_index]      = color;
-    multi->values[config_index]       = color;
+    std::string joined;
+    for (const std::string& color : next.colors)
+        joined += (joined.empty() ? "" : " ") + color;
+
+    colour->values[config_index]      = next.head;
+    multi->values[config_index]       = joined;
+    colour_type->values[config_index] = next.type;
+    return true;
+}
+
+// apply_config's per-slot follow-up for the `filament_colour` it just wrote. Its colour validator
+// (color_option_is_valid) lets an empty value through as "no colour assigned", so an empty write
+// takes the keys empty the way this write always did -- only set_filament_color's own `color`
+// refuses a value that is not a colour.
+bool sync_filament_color_keys(size_t config_index, const std::string& color, bool& flattened, std::string& error)
+{
+    if (!color.empty())
+        return sync_filament_color_keys(config_index, std::vector<std::string>{color}, false, "color", flattened, error);
+
+    DynamicPrintConfig& project     = wxGetApp().preset_bundle->project_config;
+    auto*               colour      = project.option<ConfigOptionStrings>("filament_colour");
+    auto*               multi       = project.option<ConfigOptionStrings>("filament_multi_colour", true);
+    auto*               colour_type = project.option<ConfigOptionStrings>("filament_colour_type", true);
+    if (colour == nullptr || config_index >= colour->values.size()) {
+        error = "Filament slot " + std::to_string(config_index + 1) + " has no colour entry in the project.";
+        return false;
+    }
+    while (multi->values.size() <= config_index) multi->values.push_back(std::string());
+    while (colour_type->values.size() <= config_index) colour_type->values.push_back("1");
+
+    // Clearing a slot that showed a strand leaves it with none: that is a flattening too.
+    flattened = OrcaMCP::read_project_filament_color(project, config_index).colors.size() > 1;
+    colour->values[config_index]      = std::string();
+    multi->values[config_index]       = std::string();
     colour_type->values[config_index] = "1";
     return true;
 }
@@ -691,13 +819,33 @@ bool OrcaMCPPresetConfigUtils::StageProjectFilamentColor(size_t             conf
     return sync_filament_color_keys(config_index, color, flattened, error);
 }
 
+bool OrcaMCPPresetConfigUtils::StageProjectFilamentColor(size_t                      config_index,
+                                                         const std::vector<std::string>& colors,
+                                                         bool                        gradient,
+                                                         const std::string&          argument,
+                                                         bool&                       flattened,
+                                                         std::string&                error)
+{
+    return sync_filament_color_keys(config_index, colors, gradient, argument, flattened, error);
+}
+
 bool OrcaMCPPresetConfigUtils::WriteProjectFilamentColor(size_t             config_index,
                                                          const std::string& color,
                                                          bool&              flattened,
                                                          std::string&       error)
 {
+    return WriteProjectFilamentColor(config_index, {color}, false, "color", flattened, error);
+}
+
+bool OrcaMCPPresetConfigUtils::WriteProjectFilamentColor(size_t                      config_index,
+                                                         const std::vector<std::string>& colors,
+                                                         bool                        gradient,
+                                                         const std::string&          argument,
+                                                         bool&                       flattened,
+                                                         std::string&                error)
+{
     const OrcaMCP::WrittenValues written(wxGetApp().preset_bundle->project_config, OrcaMCP::filament_colour_keys());
-    if (!StageProjectFilamentColor(config_index, color, flattened, error))
+    if (!StageProjectFilamentColor(config_index, colors, gradient, argument, flattened, error))
         return false;
     RefreshAfterProjectConfigChange(written);
     return true;
