@@ -377,8 +377,8 @@ public:
     ~ObjectDataViewModel();
 
     void Init();
-    // Orca: `row_object` while `model_objects` holds it, else null. A delete frees the model object before its
-    // row goes, and macOS reads the row in between; compares pointers only, so a freed one is never read.
+    // `row_object` while `model_objects` holds it, else null. A delete frees the model object before its row
+    // goes, and macOS reads the row in between; compares pointers only, so a freed one is never read.
     static const ModelObject* live_model_object(const ModelObject* row_object, const std::vector<ModelObject*>& model_objects);
     std::map<int, std::map<int, int>> &get_ui_and_3d_volume_map() { return m_ui_and_3d_volume_maps; }
     int   get_real_volume_index_in_3d(int ui_object_value, int ui_volume_value)

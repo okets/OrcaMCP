@@ -68,3 +68,5 @@ ctest_results.xml
 # This fork tracks its plan and spec documents in docs/superpowers/. Upstream ignores
 # that directory; negate the rule here so newly written plans are not silently dropped.
 !docs/superpowers/
+.superpowers/
+docs/sf-plan/

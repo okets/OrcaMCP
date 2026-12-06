@@ -6,6 +6,7 @@
 #include <condition_variable>
 #include <cstddef>
 #include <exception>
+#include <functional>
 #include <iterator>
 #include <mutex>
 #include <string>
@@ -298,8 +299,8 @@ int cgal_repair_object_index(const Model &model, const CgalRepairPlan &plan)
     return -1;
 }
 
-// Plans the repair on a worker thread, with progress dialog and cancellation support.
-CgalRepairPlan plan_cgal_repair_with_dialog(CgalRepairInput input, GUI::ProgressDialog &progress_dialog, const wxString &msg_header)
+// Plans the repair on a worker thread, reporting its progress on the calling thread, which may cancel it.
+CgalRepairPlan plan_cgal_repair_with_progress(CgalRepairInput input, const std::function<bool(int percent, const std::string &what)> &report_progress)
 {
     const RepairDialogRunning running;
 
@@ -333,14 +334,15 @@ CgalRepairPlan plan_cgal_repair_with_dialog(CgalRepairInput input, GUI::Progress
     });
 
     while (!finished) {
-        std::unique_lock<std::mutex> lock(mtx);
-        condition.wait_for(lock, std::chrono::milliseconds(250), [&progress] { return progress.updated; });
-        // One percent short of the maximum, so that the dialog does not close itself.
-        if (!progress_dialog.Update(std::max(0, progress.percent - 1), msg_header + _(progress.message)))
+        Progress shown;
+        {
+            std::unique_lock<std::mutex> lock(mtx);
+            condition.wait_for(lock, std::chrono::milliseconds(250), [&progress] { return progress.updated; });
+            shown            = progress;
+            progress.updated = false;
+        }
+        if (!report_progress(shown.percent, shown.message))
             canceled = true;
-        else
-            progress_dialog.Fit();
-        progress.updated = false;
     }
 
     if (worker_thread.joinable())
@@ -352,15 +354,29 @@ CgalRepairPlan plan_cgal_repair_with_dialog(CgalRepairInput input, GUI::Progress
     return plan;
 }
 
-// Returns false if fixing was canceled. fix_result contains the error message if a volume failed.
-// OrcaMCP: planned under the dialog, then applied on the main thread; a canceled repair changes nothing.
-bool fix_model_with_cgal_gui(ModelObject &model_object, int volume_idx, GUI::ProgressDialog &progress_dialog, const wxString &msg_header,
-                             std::string &fix_result, bool keep_painting, bool *modified)
+CgalRepairPlan plan_cgal_repair_with_dialog(CgalRepairInput input, GUI::ProgressDialog &progress_dialog, const wxString &msg_header)
+{
+    return plan_cgal_repair_with_progress(std::move(input), [&progress_dialog, &msg_header](int percent, const std::string &what) {
+        // One percent short of the maximum, so that the dialog does not close itself.
+        return progress_dialog.Update(std::max(0, percent - 1), msg_header + _(what));
+    });
+}
+
+// Upstream's repair of one object or volume (ObjectOps' repair_models, the cut gizmo, the object list).
+// OrcaMCP: captured here, planned on a worker while report_progress runs on this thread, then applied here, so
+// only the main thread ever changes the model; a canceled repair changes nothing.
+bool fix_model_with_cgal(ModelObject &model_object, int volume_idx,
+                         const std::function<bool(int percent, const std::string &what)> &report_progress, std::string &fix_result,
+                         bool keep_painting, bool *modified)
 {
     if (modified)
         *modified = false;
-    CgalRepairPlan plan = plan_cgal_repair_with_dialog(capture_cgal_repair(model_object, volume_idx, keep_painting), progress_dialog, msg_header);
-    // The dialog lets other work run, which can delete the object: it is only read while its model lists it.
+    fix_result.clear();
+    // Asked once before the worker starts, as upstream asks.
+    if (!report_progress(0, std::string()))
+        return false;
+    CgalRepairPlan plan = plan_cgal_repair_with_progress(capture_cgal_repair(model_object, volume_idx, keep_painting), report_progress);
+    // The progress lets other work run, which can delete the object: it is only read while its model lists it.
     if (plan.canceled || (plan.input().model != nullptr && cgal_repair_object_index(*plan.input().model, plan) < 0))
         return false;
     const CgalRepairResult result = apply_cgal_repair(model_object, keep_painting, plan);
@@ -368,6 +384,19 @@ bool fix_model_with_cgal_gui(ModelObject &model_object, int volume_idx, GUI::Pro
     if (modified)
         *modified = result.volumes_changed > 0;
     return true;
+}
+
+bool fix_model_with_cgal_gui(ModelObject &model_object, int volume_idx, GUI::ProgressDialog &progress_dialog,
+                             const wxString &msg_header, std::string &fix_result, bool keep_painting, bool *modified)
+{
+    const auto shown = [&progress_dialog, &msg_header](int percent, const std::string &what) {
+        // One percent short of the maximum, so that the dialog does not close itself.
+        if (!progress_dialog.Update(std::max(0, percent - 1), msg_header + _(what)))
+            return false;
+        progress_dialog.Fit();
+        return true;
+    };
+    return fix_model_with_cgal(model_object, volume_idx, shown, fix_result, keep_painting, modified);
 }
 
 } // namespace Slic3r
