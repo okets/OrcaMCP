@@ -23091,6 +23091,7 @@ void Plater::on_filaments_delete(size_t num_filaments, size_t filament_id, int r
     const FilamentRenumbering deletion = FilamentRenumbering::deletion(
         filament_id, replace_filament_id, replace_filament_id >= 0 && wxGetApp().preset_bundle->is_mixed_filament(size_t(replace_filament_id)));
     renumber_filament_settings(deletion);
+    renumber_model_materials(p->model, deletion);
 
     // update UI — runs after remap so update_mixed_filament_list() won't clip remapped extruder IDs
     sidebar().on_filaments_delete(filament_id);

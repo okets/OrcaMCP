@@ -7837,6 +7837,12 @@ void renumber_filament_settings(DynamicPrintConfig& preset_config, const Filamen
     }
 }
 
+void renumber_model_materials(Model& model, const FilamentRenumbering& change)
+{
+    for (auto& [id, material] : model.materials)
+        renumber_config(material->config, change, /*extruder=*/true);
+}
+
 void renumber_filaments_after_insert(Model& model, size_t slot)
 {
     const FilamentRenumbering insert    = FilamentRenumbering::insertion(slot);
@@ -7846,6 +7852,7 @@ void renumber_filaments_after_insert(Model& model, size_t slot)
         for (ModelVolume* volume : object->volumes)
             volume->mmu_segmentation_facets.shift_states_above(*volume, threshold, +1);
     }
+    renumber_model_materials(model, insert);
     renumber_custom_gcodes(model, insert);
 }
 

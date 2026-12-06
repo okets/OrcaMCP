@@ -206,6 +206,10 @@ void renumber_filament_settings(DynamicPrintConfig& preset_config, const Filamen
 // painted facets, and every custom G-code item of every plate (a tool change's filament). Upstream's
 // Sidebar::add_custom_filament shifted the objects' and volumes' extruders and paint only.
 void renumber_filaments_after_insert(Model& model, size_t slot);
+// Orca: every material's filament number settings and "extruder" (Model::materials, from an AMF or a 3MF), as
+// `change` renumbers them. Upstream's remap_model_filament_configs covers materials too; ours renumbers the rest
+// per object (renumber_filament_settings). renumber_filaments_after_insert and Plater::on_filaments_delete call it.
+void renumber_model_materials(Model& model, const FilamentRenumbering& change);
 // Orca: every plate's custom G-code items as `change` renumbers them, whatever their type. An item that named
 // a deleted slot with no replacement: a tool or colour change is dropped (its filament is gone; upstream drops
 // a tool change), a pause or custom G-code, which only records the filament printing there, stays on slot 1.

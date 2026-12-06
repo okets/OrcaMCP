@@ -206,8 +206,14 @@ TEST_CASE("adding a filament before the mixed ones moves every number that names
     CustomGCode::Info& plate = model.plates_custom_gcodes[0];
     plate.gcodes.push_back({3.0, CustomGCode::ToolChange, 4, "", ""});
     plate.gcodes.push_back({4.0, CustomGCode::ToolChange, 2, "", ""});
+    ModelMaterial* material = model.add_material("pla");
+    material->config.set_key_value("extruder", new ConfigOptionInt(4));
+    material->config.set_key_value("inner_wall_filament_id", new ConfigOptionInt(2));
 
     GUI::renumber_filaments_after_insert(model, 3);
+
+    CHECK(material->config.opt_int("extruder") == 5);
+    CHECK(material->config.opt_int("inner_wall_filament_id") == 2);
 
     CHECK(object->config.opt_int("extruder") == 5);
     CHECK(object->config.opt_int("support_filament") == 2);
@@ -610,4 +616,28 @@ TEST_CASE("a plate's own filament maps take a new physical slot where the projec
     DynamicPrintConfig none;
     GUI::insert_filament_into_plate_maps(none, 0, 0);
     CHECK_FALSE(none.has("filament_map"));
+}
+
+TEST_CASE("a delete or merge renumbers the model's materials as it does objects", "[FilamentSlots]")
+{
+    for (const auto& change : {GUI::FilamentRenumbering::deletion(1), GUI::FilamentRenumbering::deletion(1, 2, false)}) {
+        Model          model;
+        ModelObject*   object   = object_with_two_parts(model);
+        ModelMaterial* material = model.add_material("pla");
+        for (ModelConfig* config : {&object->volumes[0]->config, &material->config}) {
+            config->set_key_value("extruder", new ConfigOptionInt(3));
+            config->set_key_value("outer_wall_filament_id", new ConfigOptionInt(2));
+            config->set_key_value("inner_wall_filament_id", new ConfigOptionInt(1));
+        }
+        GUI::renumber_filament_settings(*object, change);
+        GUI::renumber_model_materials(model, change);
+        // Objects' "extruder" is renumbered by the object list itself, so only the filament number settings compare.
+        for (const char* key : {"outer_wall_filament_id", "inner_wall_filament_id"}) {
+            INFO(key);
+            REQUIRE(material->config.has(key) == object->volumes[0]->config.has(key));
+            if (material->config.has(key))
+                CHECK(material->config.opt_int(key) == object->volumes[0]->config.opt_int(key));
+        }
+        CHECK(material->config.opt_int("extruder") == (change.number(3, false).value_or(1)));
+    }
 }
