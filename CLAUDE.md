@@ -1558,7 +1558,9 @@ but nothing with it off (Windows clang builds without it), and guards a few test
 prologue (`test_dev_mapping.cpp`). A test that reaches
 wx after libslic3r headers -- `PartPlate.hpp` does -- fails in `wx/msw/private.h` and asio. Ours
 force-includes `slic3r/win_platform.hpp` for the test target when the PCH is off, as `src/slic3r/CMakeLists.txt`
-does for the library (`tests/slic3rutils/CMakeLists.txt`). On a non-zero, take upstream's line and drop ours.
+does for the library (`tests/slic3rutils/CMakeLists.txt`). On a non-zero, take upstream's line and drop ours. With `<Windows.h>` in every test, an upstream test that names a
+variable after one of its macros (`small`, `near`, `far`, `interface`) fails on Windows only: ours renames it
+(`test_mcp_cad.cpp`'s `small`, now `tiny`, 2026-12-06). After every merge, grep upstream's new tests for those names.
 
 Item V is a move, not a fix: upstream builds the object list's warning-icon tooltip inside
 `ObjectList::get_mesh_errors_info`, which needs the list. Ours moves the body into the free function
