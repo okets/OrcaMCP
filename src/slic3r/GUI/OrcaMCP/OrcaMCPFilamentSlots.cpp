@@ -49,17 +49,6 @@ std::string unsaved_changes(const FilamentSlotsState& state)
            "drops them";
 }
 
-// Why a printer's slots cannot be added or deleted: they follow its extruders.
-std::string fixed_slots(const FilamentSlotsState& state)
-{
-    if (state.extruders > 1)
-        return "The selected printer has " + std::to_string(state.extruders) +
-               " extruders, each holding one filament: its filament slots follow its extruders, so none is added or deleted";
-    return "The selected printer prints from one extruder with one filament: its filament slots follow its extruders. A "
-           "printer that changes filaments on one extruder has single_extruder_multi_material on (apply_config, type "
-           "printer), which gives it slots to add and delete";
-}
-
 std::string busy(const PipelineState& pipeline, bool ui_job_running, const std::string& tool, const std::string& what)
 {
     if (pipeline_busy(pipeline) != PipelineBusy::idle)
@@ -86,8 +75,6 @@ std::optional<std::string> add_slot_refusal(const FilamentSlotsState& state, con
         return why;
     if (state.gcode_preview)
         return GCODE_PREVIEW;
-    if (!state.multi_material)
-        return fixed_slots(state);
     if (state.slots() >= MAXIMUM_EXTRUDER_NUMBER)
         return "The project has " + std::to_string(state.slots()) + " filament slots, the most the app takes";
     return std::nullopt;
@@ -122,8 +109,6 @@ std::optional<std::string> delete_slot_refusal(const FilamentSlotsState& state, 
 
     const std::size_t index    = std::size_t(request.slot - 1);
     const bool        physical = !state.is_mixed[index];
-    if (physical && !state.multi_material)
-        return fixed_slots(state);
     if (physical && state.physical_slots() <= 1)
         return "Slot " + std::to_string(request.slot) + " is the project's only physical filament slot: a project keeps at least one";
     if (request.breaks_mix && !request.allow_breaking_mix) {
@@ -133,6 +118,14 @@ std::optional<std::string> delete_slot_refusal(const FilamentSlotsState& state, 
                " it breaks the mix. Pass allow_breaking_mix: true to go on anyway, or delete_mixed_filament {slot: " +
                std::to_string(*request.breaks_mix) + "} first";
     }
+    // The app's "shift the tool numbers of later filament slots?" question (Sidebar::delete_filament,
+    // upstream #17847), answered here before the app is asked: never std::nullopt there, which opens a dialog.
+    if (request.shifts_tools && !request.allow_tool_shift)
+        return std::string(request.merge_into ? "Merging" : "Deleting") + " slot " + std::to_string(request.slot) +
+               " moves every later slot down one, and on this printer a slot's number is its tool: slot " +
+               std::to_string(request.slot + 1) + " would print from tool " + std::to_string(request.slot) +
+               ", and so on. Pass allow_tool_shift: true to go on, once the slots still match the printer's tools, or "
+               "set_object_filament to move objects instead";
     if (state.edited_dirty && delete_reselects_edited_preset(state, index))
         return "Deleting slot " + std::to_string(request.slot) + " makes the app re-select the Filament settings' preset, and " +
                unsaved_changes(state) + ". Nothing was deleted";

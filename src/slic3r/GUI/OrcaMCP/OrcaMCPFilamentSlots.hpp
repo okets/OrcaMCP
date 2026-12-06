@@ -26,10 +26,8 @@ struct FilamentSlotsState
 {
     std::vector<bool>        is_mixed;     // one per slot, slot 1 first; physical slots first, mixed ones last
     std::vector<std::string> slot_presets; // each slot's filament preset (PresetBundle::filament_presets)
-    // The sidebar offers adding and deleting slots (Sidebar::should_show_SEMM_buttons): a single-extruder
-    // multi-material printer, or a Bambu Lab one. Otherwise each extruder holds one filament.
-    bool   multi_material = false;
-    size_t extruders      = 1;
+    // Every printer takes slots: the sidebar shows its + and delete buttons whatever its extruder count
+    // (Sidebar::show_SEMM_buttons since upstream #17847).
     bool   gcode_preview  = false; // the plate shows a G-code file (load_model of a .gcode)
     // The one filament preset the Filament settings edit, and its unsaved changes.
     std::string              edited_preset;
@@ -50,6 +48,12 @@ struct DeleteSlotRequest
     int                slot = 0;
     std::optional<int> merge_into;
     bool               allow_breaking_mix = false;
+    // True when the slot's delete or merge would shift the tool number of every later slot
+    // (Sidebar::delete_shifts_tools, filled by the tool for a physical slot): on a printer that maps a
+    // slot number to a tool, slot N+1 would print from tool N. allow_tool_shift answers the app's
+    // question about it (its confirm_tool_shift); the tool refuses before asking the app without it.
+    bool shifts_tools     = false;
+    bool allow_tool_shift = false;
     // A mixed slot (1-based) made of the slot being deleted, which the delete breaks
     // (PresetBundle::mixed_filaments_using), with its components for the message.
     std::optional<int>        breaks_mix;

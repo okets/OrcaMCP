@@ -21,8 +21,9 @@ using json = nlohmann::json;
 
 namespace {
 
-// An AD5X-like project: one extruder that changes filaments, `physical` slots of "Generic PLA", then
-// `mixed` mixed slots.
+// A project with `physical` physical slots of "Generic PLA" and `mixed` mixed slots. The sidebar's + and
+// delete buttons show on every printer (upstream #17847), so nothing in the state names the printer's
+// extruders.
 FilamentSlotsState multi_material_project(size_t physical, size_t mixed = 0)
 {
     FilamentSlotsState state;
@@ -34,9 +35,7 @@ FilamentSlotsState multi_material_project(size_t physical, size_t mixed = 0)
         state.is_mixed.push_back(true);
         state.slot_presets.push_back("Generic PLA");
     }
-    state.multi_material = true;
-    state.extruders      = 1;
-    state.edited_preset  = "Generic PLA";
+    state.edited_preset = "Generic PLA";
     return state;
 }
 
@@ -228,19 +227,13 @@ TEST_CASE("adding a filament before the mixed ones moves every number that names
     CHECK(preset.opt_int("support_filament") == 3);
 }
 
-TEST_CASE("a slot is added only where the sidebar offers its + button", "[FilamentSlots]")
+TEST_CASE("a slot is added on every printer, whatever its extruders", "[FilamentSlots]")
 {
     CHECK_FALSE(add_slot_refusal(multi_material_project(1), idle_pipeline, false).has_value());
 
-    // A Creator 5 Pro: four extruders, one filament each.
-    FilamentSlotsState toolchanger = multi_material_project(4);
-    toolchanger.multi_material     = false;
-    toolchanger.extruders          = 4;
-    CHECK(mentions(refusal_text(add_slot_refusal(toolchanger, idle_pipeline, false)), "4 extruders, each holding one filament"));
-
-    FilamentSlotsState single = multi_material_project(1);
-    single.multi_material     = false;
-    CHECK(mentions(refusal_text(add_slot_refusal(single, idle_pipeline, false)), "single_extruder_multi_material"));
+    // A Creator 5 Pro: four extruders, one filament each. The sidebar's + button shows on every printer
+    // now (upstream #17847), so its slots are added too.
+    CHECK_FALSE(add_slot_refusal(multi_material_project(4), idle_pipeline, false).has_value());
 
     FilamentSlotsState preview = multi_material_project(2);
     preview.gcode_preview      = true;
@@ -284,10 +277,38 @@ TEST_CASE("a slot is deleted as its Delete and Merge with allow", "[FilamentSlot
     last.slot = 1;
     CHECK(mentions(refusal_text(delete_slot_refusal(multi_material_project(1, 0), last, idle_pipeline, false)), "only physical filament slot"));
 
-    FilamentSlotsState toolchanger = multi_material_project(4);
-    toolchanger.multi_material     = false;
-    toolchanger.extruders          = 4;
-    CHECK(mentions(refusal_text(delete_slot_refusal(toolchanger, last, idle_pipeline, false)), "follow its extruders"));
+    // A Creator 5 Pro: four extruders, one filament each. Its slots are deleted too (upstream #17847); a slot
+    // whose delete would shift the later slots' tool numbers is the separate question tested below.
+    CHECK_FALSE(delete_slot_refusal(multi_material_project(4), last, idle_pipeline, false).has_value());
+}
+
+TEST_CASE("a delete or merge that shifts later slots' tool numbers waits for allow_tool_shift", "[FilamentSlots]")
+{
+    const FilamentSlotsState project = multi_material_project(4);
+    DeleteSlotRequest        request;
+    request.slot         = 2;
+    request.shifts_tools = true;
+
+    const std::string refusal = refusal_text(delete_slot_refusal(project, request, idle_pipeline, false));
+    CHECK(mentions(refusal, "Deleting slot 2 moves every later slot down one"));
+    CHECK(mentions(refusal, "slot 3 would print from tool 2"));
+    CHECK(mentions(refusal, "allow_tool_shift: true"));
+    CHECK(mentions(refusal, "set_object_filament"));
+
+    request.allow_tool_shift = true;
+    CHECK_FALSE(delete_slot_refusal(project, request, idle_pipeline, false).has_value());
+
+    // The same question on a merge, in the merge's words.
+    request.allow_tool_shift = false;
+    request.merge_into       = 4;
+    const std::string merged = refusal_text(delete_slot_refusal(project, request, idle_pipeline, false));
+    CHECK(mentions(merged, "Merging slot 2 moves every later slot down one"));
+    CHECK(mentions(merged, "allow_tool_shift: true"));
+
+    // The last physical slot shifts nothing, so it is asked for nothing.
+    DeleteSlotRequest tail;
+    tail.slot = 4;
+    CHECK_FALSE(delete_slot_refusal(project, tail, idle_pipeline, false).has_value());
 }
 
 TEST_CASE("deleting or merging a slot a mix is made of waits for allow_breaking_mix", "[FilamentSlots]")
@@ -407,6 +428,7 @@ TEST_CASE("add_filament_slot and delete_filament_slot refuse a malformed call be
     CHECK(call_tool("delete_filament_slot", {{"slot", "two"}})["message"] == "slot must be an integer, 1-based");
     CHECK(mentions(call_tool("delete_filament_slot", {{"slot", 2}, {"merge_into", "one"}})["message"], "merge_into must be an integer"));
     CHECK(call_tool("delete_filament_slot", {{"slot", 2}, {"allow_breaking_mix", "yes"}})["message"] == "allow_breaking_mix must be a boolean");
+    CHECK(call_tool("delete_filament_slot", {{"slot", 2}, {"allow_tool_shift", "yes"}})["message"] == "allow_tool_shift must be a boolean");
 }
 
 TEST_CASE("apply_config refuses a filament_slot it could not act on, before the app", "[FilamentSlots][orcamcp]")

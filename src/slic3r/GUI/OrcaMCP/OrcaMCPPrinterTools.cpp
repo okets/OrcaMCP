@@ -1283,7 +1283,8 @@ void OrcaMCPServer::register_printer_tools()
                 for (const nlohmann::json& slot : answer.value("slots", nlohmann::json::array()))
                     if (!slot.value("in_project", true))
                         missing.push_back(slot.value("slot", 0));
-                add_next_steps(answer, missing_slot_next_steps(missing, Sidebar::should_show_SEMM_buttons()));
+                // Every printer's sidebar shows the + button now (upstream #17847): a slot can be added on any of them.
+                add_next_steps(answer, missing_slot_next_steps(missing, /*slots_can_be_added=*/true));
                 return answer;
             });
             response["source"] = "live";

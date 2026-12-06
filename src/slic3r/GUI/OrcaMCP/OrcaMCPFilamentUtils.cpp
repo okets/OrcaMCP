@@ -86,8 +86,6 @@ FilamentSlotsState filament_slots_state()
         state.is_mixed.push_back(bundle.is_mixed_filament(i));
         state.slot_presets.push_back(bundle.filament_presets[i]);
     }
-    state.multi_material = Sidebar::should_show_SEMM_buttons();
-    state.extruders      = size_t(std::max(1, bundle.get_printer_extruder_count()));
     state.gcode_preview  = wxGetApp().plater()->using_exported_file();
     state.edited_preset  = bundle.filaments.get_edited_preset().name;
     state.edited_dirty   = bundle.filaments.current_is_dirty();

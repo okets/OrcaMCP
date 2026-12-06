@@ -124,6 +124,11 @@ nlohmann::json delete_filament_slot(DeleteSlotRequest request)
             if (const auto* components = bundle.project_config.option<ConfigOptionStrings>("filament_mixed_components"))
                 request.mix_components = parse_mixed_components(components->get_at(mix));
         }
+        // On a printer that maps a slot number to a tool, deleting a physical slot that is not the last one
+        // shifts the tool every later slot prints from; the app asks about it (Sidebar::delete_shifts_tools,
+        // upstream #17847). Refuse first unless allow_tool_shift answers the question.
+        if (!before.is_mixed[from])
+            request.shifts_tools = wxGetApp().sidebar().delete_shifts_tools(from);
     }
     if (const auto refusal = delete_slot_refusal(before, request, current_pipeline(), ui_job_running()))
         return error_response(*refusal);
@@ -133,11 +138,12 @@ nlohmann::json delete_filament_slot(DeleteSlotRequest request)
     if (request.merge_into) {
         if (request.breaks_mix && request.allow_breaking_mix)
             guard.answer_prompt(MCP_PROMPT_MERGE_INTO_MIX, wxID_OK, "allow_breaking_mix was true");
-        // confirm_tool_shift false: a delete that would shift later slots' tool numbers deletes nothing until the
-        // tool takes allow_tool_shift (sync 2026-12-06 follow-up), never a silent yes.
-        sidebar.change_filament(size_t(request.slot - 1), size_t(*request.merge_into - 1), /*confirm_tool_shift=*/false);
+        // The app's tool-shift question (Sidebar::delete_filament) is answered by allow_tool_shift, never left
+        // std::nullopt, which would open a dialog: delete_slot_refusal has already refused a shift the call did
+        // not accept, so reaching the app with a shift means the call did.
+        sidebar.change_filament(size_t(request.slot - 1), size_t(*request.merge_into - 1), request.allow_tool_shift);
     } else
-        sidebar.delete_filament(size_t(request.slot - 1), -1, /*confirm_tool_shift=*/false);
+        sidebar.delete_filament(size_t(request.slot - 1), -1, request.allow_tool_shift);
     if (filament_slots_state().slots() != before.slots() - 1)
         return guard.report(error_response("The app did not delete slot " + std::to_string(request.slot) + "."));
     after_slot_count_change();
@@ -151,6 +157,8 @@ nlohmann::json delete_filament_slot(DeleteSlotRequest request)
         // The slot it merged into, as numbered now.
         answer["merged_into_now"] = *request.merge_into > request.slot ? *request.merge_into - 1 : *request.merge_into;
     }
+    if (request.shifts_tools)
+        answer["tool_numbers_shifted"] = true;
     add_undo_warning(answer);
     return guard.report(with_filaments(std::move(answer)));
 }
@@ -181,8 +189,8 @@ void OrcaMCPServer::register_filament_tools()
         "Add a physical filament slot",
         "Add a physical filament slot, as the sidebar's + button does: after the last physical slot (mixed slots move up "
         "one, and so does everything that names one: objects, parts, paint, layer ranges, feature filaments, tool changes), with the preset the + button gives it (the last slot's) unless preset names another, and the "
-        "sidebar's next colour unless color gives one. Only a printer that changes filaments on one extruder, or a Bambu Lab "
-        "printer, takes more slots: a printer with one filament per extruder has as many slots as extruders. Answers slot "
+        "sidebar's next colour unless color gives one. It works on every printer, as the sidebar's + button now does; on a "
+        "printer that maps a slot's number to its tool, check the slots still match the printer's physical tools. Answers slot "
         "(the new slot's number), preset, color, renumbered ({from, to} for moved mixed slots) and filaments. Every plate "
         "loses its slice. Not an undo step, as in the app, and undo does not reverse it: with mixed slots renumbered, an "
         "undo right after brings back the objects' old slot numbers while the slots stay, putting objects on the wrong "
@@ -222,11 +230,12 @@ void OrcaMCPServer::register_filament_tools()
         "down one (everything that names one with it). With merge_into, as its Merge with does: all of that moves to that "
         "slot instead. Answers deleted_slot, renumbered ({from, to}), objects_changed "
         "(each object that printed with the slot: its filaments before, and after, as numbered then), merged_into / "
-        "merged_into_now, and filaments. Every plate "
+        "merged_into_now, tool_numbers_shifted (when the slot went before later ones on a printer that maps a slot's number "
+        "to its tool: every later slot now prints from the tool of the slot before it), and filaments. Every plate "
         "loses its slice. Not an undo step, as in the app, and undo does not reverse it: an undo right after brings back the "
         "objects' old slot numbers while the slots stay, putting objects on the wrong slots (undo_warning says so when it "
-        "applies; add_filament_slot adds a slot back). Refused: the last physical slot; a physical slot of a printer with "
-        "one filament per extruder; a slot a mixed slot is made of, which breaks the mix, unless allow_breaking_mix; deleting slot 1 "
+        "applies; add_filament_slot adds a slot back). Refused: the last physical slot; deleting or merging a slot whose later "
+        "slots' tool numbers would shift (a multi-tool printer), unless allow_tool_shift; a slot a mixed slot is made of, which breaks the mix, unless allow_breaking_mix; deleting slot 1 "
         "(or the only slot using the Filament settings' preset) while those settings have unsaved changes, which the app "
         "would re-select (save_preset or reset_preset first); while slicing or while a job runs. delete_mixed_filament "
         "deletes a mixed slot too.",
@@ -235,7 +244,8 @@ void OrcaMCPServer::register_filament_tools()
             {"properties", {
                 {"slot", {{"type", "integer"}, {"description", "The slot to delete, 1-based"}}},
                 {"merge_into", {{"type", "integer"}, {"description", "Move its objects and paint to this slot (1-based, numbered as before the delete) instead of slot 1"}}},
-                {"allow_breaking_mix", {{"type", "boolean"}, {"description", "Delete or merge a slot a mixed slot is made of anyway; the mix loses that component. Default false."}}}
+                {"allow_breaking_mix", {{"type", "boolean"}, {"description", "Delete or merge a slot a mixed slot is made of anyway; the mix loses that component. Default false."}}},
+                {"allow_tool_shift", {{"type", "boolean"}, {"description", "Delete or merge a slot although the later slots' tool numbers shift down on this printer (the app's 'shift the tool numbers?' question). Default false."}}}
             }},
             {"required", {"slot"}}
         },
@@ -251,6 +261,8 @@ void OrcaMCPServer::register_filament_tools()
             }
             if (params.contains("allow_breaking_mix") && !parse_boolean_param(params["allow_breaking_mix"], request.allow_breaking_mix))
                 return error_response("allow_breaking_mix must be a boolean");
+            if (params.contains("allow_tool_shift") && !parse_boolean_param(params["allow_tool_shift"], request.allow_tool_shift))
+                return error_response("allow_tool_shift must be a boolean");
             return run_on_main_thread([request]() { return delete_filament_slot(request); });
         }
     });

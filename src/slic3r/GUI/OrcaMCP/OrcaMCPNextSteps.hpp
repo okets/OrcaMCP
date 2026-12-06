@@ -205,8 +205,8 @@ std::vector<NextStep> untrusted_status_next_steps(const std::vector<std::string>
 
 // What match_project_to_printer's answer leads to when the printer holds filament in material-station
 // slots the project has no filament slot for (`missing_slots`, 1-based): add_filament_slot, which adds one
-// slot per call, on a printer that takes more slots (`slots_can_be_added`); nothing on one whose slots
-// follow its extruders.
+// slot per call. Every printer's sidebar shows its + button (upstream #17847), so callers pass
+// `slots_can_be_added` true; nothing when it is false.
 // What install_presets' answer leads to when it installed printers (`printers`, their names): select_preset
 // of the first, since an install enables them without selecting one -- the Setup Wizard selects the new
 // printer, and a switch changes the filament slots and their colours, so it is left to its own call.
