@@ -1331,11 +1331,11 @@ TEST_CASE("A filament change counts as a filament the plate uses only where the 
     }
 }
 
-// Upstream's Preview erased a plate's filament changes in spiral vase mode, but only once the plate was shown; the
-// slicer took them all the same, with no prime tower (spiral mode has none): a vase plate printed a filament change
-// the slider hides, and a project opened with one printed it without the Preview ever erasing it. The slicer now
-// takes none on a vase plate, whatever was shown, as the slider hides them; they apply again when vase mode is off.
-TEST_CASE("A filament change on a spiral vase plate prints nothing, as the slider hides it", "[MultiFilament][Print]")
+// Upstream's Preview erased a plate's filament changes in spiral vase mode, but only once the plate was shown: a
+// project opened with one printed it without the Preview ever erasing it. Upstream (#17054) turned that around --
+// since #8404 a change's layer prints flat and the spiral resumes on the next -- so a vase plate's filament changes
+// apply, the slider keeps them, and the change switches the filament.
+TEST_CASE("A filament change on a spiral vase plate prints, on a flat change layer", "[MultiFilament][Print]")
 {
     const DynamicPrintConfig config = multifilament_config(2, {{"spiral_mode", 1},
                                                                {"wall_loops", 1},
@@ -1352,26 +1352,25 @@ TEST_CASE("A filament change on a spiral vase plate prints nothing, as the slide
     plate_gcodes.gcodes.push_back({6.0, CustomGCode::ToolChange, 2, "#00FF00", ""});
     print.apply(model, config);
 
-    CHECK(print.extruders(true) == std::vector<unsigned int>{0});
-    CHECK(tools_for_role(gcode(print), "") == std::set<int>{0}); // every extrusion on filament 1
+    CHECK(print.extruders(true) == std::vector<unsigned int>{0, 1});
+    CHECK(tools_for_role(gcode(print), "") == std::set<int>{0, 1}); // the change layer prints with filament 2
 }
 
-// The one rule the slicer, the plate's filament list, the Preview's slider and MCP's layer_gcodes share.
-TEST_CASE("A plate's filament changes are taken only by layer, out of vase mode, on one of several filaments", "[MultiFilament][Print]")
+// The one rule the slicer, the plate's filament list, the Preview's slider and MCP's layer_gcodes share. Spiral vase
+// mode is not part of it (upstream #17054): the vase test above slices its change through.
+TEST_CASE("A plate's filament changes are taken only by layer, on one of several filaments", "[MultiFilament][Print]")
 {
     using CustomGCode::ToolChangesOff;
-    const auto off = [](size_t filaments, size_t object_filaments, bool by_layer, bool vase, CustomGCode::Mode mode = CustomGCode::MultiAsSingle) {
-        return CustomGCode::tool_changes_off(mode, filaments, object_filaments, by_layer, vase);
+    const auto off = [](size_t filaments, size_t object_filaments, bool by_layer, CustomGCode::Mode mode = CustomGCode::MultiAsSingle) {
+        return CustomGCode::tool_changes_off(mode, filaments, object_filaments, by_layer);
     };
-    CHECK(off(2, 1, true, false) == ToolChangesOff::none);
-    CHECK(off(2, 1, false, false) == ToolChangesOff::by_object);
-    CHECK(off(2, 1, true, true) == ToolChangesOff::spiral_vase);
-    CHECK(off(1, 1, true, false) == ToolChangesOff::one_filament);
-    CHECK(off(3, 2, true, false) == ToolChangesOff::several_filaments);
-    CHECK(off(2, 1, true, false, CustomGCode::MultiExtruder) == ToolChangesOff::other_mode);
-    // The slider hides the ones that print nothing by object, in vase mode or on several filaments, and shows the rest,
-    // as upstream does: those on one filament or in another mode write nothing either.
-    CHECK(CustomGCode::tool_changes_hidden(ToolChangesOff::spiral_vase));
+    CHECK(off(2, 1, true) == ToolChangesOff::none);
+    CHECK(off(2, 1, false) == ToolChangesOff::by_object);
+    CHECK(off(1, 1, true) == ToolChangesOff::one_filament);
+    CHECK(off(3, 2, true) == ToolChangesOff::several_filaments);
+    CHECK(off(2, 1, true, CustomGCode::MultiExtruder) == ToolChangesOff::other_mode);
+    // The slider hides the ones that print nothing by object or on several filaments, and shows the rest, as
+    // upstream does: those on one filament or in another mode write nothing either.
     CHECK(CustomGCode::tool_changes_hidden(ToolChangesOff::several_filaments));
     CHECK(CustomGCode::tool_changes_hidden(ToolChangesOff::by_object));
     CHECK_FALSE(CustomGCode::tool_changes_hidden(ToolChangesOff::one_filament));
@@ -1386,17 +1385,17 @@ TEST_CASE("A filament change to the filament already printing there switches not
     CustomGCode::Info info;
     info.mode   = CustomGCode::MultiAsSingle;
     info.gcodes = {{2.0, CustomGCode::ToolChange, 2, "", ""}, {4.0, CustomGCode::ToolChange, 2, "", ""}, {6.0, CustomGCode::ToolChange, 1, "", ""}};
-    CHECK(CustomGCode::tool_change_effects(info, 2, {1}, true, false) ==
+    CHECK(CustomGCode::tool_change_effects(info, 2, {1}, true) ==
           std::vector<ToolChangesOff>{ToolChangesOff::none, ToolChangesOff::same_filament, ToolChangesOff::none});
-    CHECK(CustomGCode::tool_change_effects(info, 2, {2}, true, false) ==
+    CHECK(CustomGCode::tool_change_effects(info, 2, {2}, true) ==
           std::vector<ToolChangesOff>{ToolChangesOff::same_filament, ToolChangesOff::same_filament, ToolChangesOff::none});
     // A slot the printer lacks is filament 1, as custom_tool_changes reads it.
     info.gcodes = {{2.0, CustomGCode::ToolChange, 5, "", ""}};
-    CHECK(CustomGCode::tool_change_effects(info, 2, {1}, true, false) == std::vector<ToolChangesOff>{ToolChangesOff::same_filament});
+    CHECK(CustomGCode::tool_change_effects(info, 2, {1}, true) == std::vector<ToolChangesOff>{ToolChangesOff::same_filament});
     // The plate's reason goes to every change, and a pause is no change.
     info.gcodes = {{1.0, CustomGCode::PausePrint, 1, "", ""}, {2.0, CustomGCode::ToolChange, 2, "", ""}};
-    CHECK(CustomGCode::tool_change_effects(info, 1, {1}, true, false)[1] == ToolChangesOff::one_filament);
-    CHECK(CustomGCode::tool_change_effects(info, 2, {1, 2}, true, false)[1] == ToolChangesOff::several_filaments);
+    CHECK(CustomGCode::tool_change_effects(info, 1, {1}, true)[1] == ToolChangesOff::one_filament);
+    CHECK(CustomGCode::tool_change_effects(info, 2, {1, 2}, true)[1] == ToolChangesOff::several_filaments);
 }
 
 // What the rule follows, in the slicer's own G-code: no filament change becomes a color change (assign_custom_gcodes

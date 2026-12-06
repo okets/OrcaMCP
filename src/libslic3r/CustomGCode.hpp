@@ -95,31 +95,31 @@ extern void check_mode_for_custom_gcode_per_print_z(Info& info);
 std::vector<std::pair<double, unsigned int>> custom_tool_changes(const Info& custom_gcode_per_print_z, size_t num_extruders);
 
 // Orca: why the slicer does not take a plate's filament changes (its ToolChange items) as filament switches, or
-// none when it does: only on a print by layer, out of spiral vase mode, on a printer of several filaments, whose
-// objects all print with one filament, recorded in MultiAsSingle mode (ToolOrdering). Otherwise they write nothing:
-// the slicer turns none into a color change (ToolOrdering::assign_custom_gcodes skips every filament change). One rule
-// for the slicer, the filaments a plate lists (Print::extruders, PartPlate::get_extruders), the Preview's slider and MCP.
+// none when it does: only on a print by layer, on a printer of several filaments, whose objects all print with one
+// filament, recorded in MultiAsSingle mode (ToolOrdering). Otherwise they write nothing: the slicer turns none into a
+// color change (ToolOrdering::assign_custom_gcodes skips every filament change). One rule for the slicer, the filaments
+// a plate lists (Print::extruders, PartPlate::get_extruders), the Preview's slider and MCP. Spiral vase mode is not a
+// reason: upstream (#17054, since #8404) prints a change's layer flat and resumes the spiral on the next layer.
 enum class ToolChangesOff
 {
     none,
     by_object,         // the plate prints one object after another
-    spiral_vase,       // the plate prints in spiral vase mode
     one_filament,      // the project has one filament: there is nothing to switch to
     several_filaments, // the plate's objects print with several filaments
     other_mode,        // recorded in another mode (an older project's)
     same_filament,     // one change only (tool_change_effects): it names the filament already printing there
 };
-ToolChangesOff tool_changes_off(Mode mode, size_t num_filaments, size_t object_filaments, bool by_layer, bool spiral_vase);
-inline bool    tool_changes_apply(Mode mode, size_t num_filaments, size_t object_filaments, bool by_layer, bool spiral_vase)
+ToolChangesOff tool_changes_off(Mode mode, size_t num_filaments, size_t object_filaments, bool by_layer);
+inline bool    tool_changes_apply(Mode mode, size_t num_filaments, size_t object_filaments, bool by_layer)
 {
-    return tool_changes_off(mode, num_filaments, object_filaments, by_layer, spiral_vase) == ToolChangesOff::none;
+    return tool_changes_off(mode, num_filaments, object_filaments, by_layer) == ToolChangesOff::none;
 }
-// Whether the Preview's slider hides the plate's filament changes: by object, in vase mode, or on a plate that
-// prints with several filaments, where they write nothing. It shows the rest -- on a project of one filament, or
-// recorded in another mode, they write nothing either, as upstream shows them -- so it never hides one that prints.
+// Whether the Preview's slider hides the plate's filament changes: by object, or on a plate that prints with
+// several filaments, where they write nothing. It shows the rest -- on a project of one filament, or recorded in
+// another mode, they write nothing either, as upstream shows them -- so it never hides one that prints.
 inline bool tool_changes_hidden(ToolChangesOff off)
 {
-    return off == ToolChangesOff::by_object || off == ToolChangesOff::spiral_vase || off == ToolChangesOff::several_filaments;
+    return off == ToolChangesOff::by_object || off == ToolChangesOff::several_filaments;
 }
 // Orca: the filament a filament change naming `named` switches to, as the slicer takes it: a slot the printer lacks is
 // filament 1 (custom_tool_changes), and 0 or less the objects' own (no override, ToolOrdering::collect_extruders).
@@ -131,7 +131,7 @@ int tool_change_target(int named, size_t num_filaments, int objects_own);
 // the printer lacks is filament 1, and 0 the objects' own, as custom_tool_changes and the override read them).
 // `object_filaments`: the filaments the plate's objects print, 1-based, as Print::object_extruders counts them.
 std::vector<ToolChangesOff> tool_change_effects(const Info& info, size_t num_filaments, const std::vector<int>& object_filaments,
-                                                bool by_layer, bool spiral_vase);
+                                                bool by_layer);
 
 } // namespace CustomGCode
 

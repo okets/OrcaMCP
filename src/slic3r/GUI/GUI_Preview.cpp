@@ -519,7 +519,7 @@ void Preview::update_layers_slider_mode()
         const Print& print = *m_process->fff_print();
         can_change_color   = !CustomGCode::tool_changes_hidden(
             CustomGCode::tool_changes_off(CustomGCode::MultiAsSingle, size_t(wxGetApp().filaments_cnt()), print.object_extruders().size(),
-                                          plate->get_real_print_seq() != PrintSequence::ByObject, plate->get_spiral_vase_mode()));
+                                          plate->get_real_print_seq() != PrintSequence::ByObject));
         // check if whole model uses just only one extruder
         if (!plate_extruders.empty()) {
             //const int extruder = objects[0]->config.has("extruder") ? objects[0]->config.option("extruder")->getInt() : 0;
@@ -545,8 +545,7 @@ void Preview::update_layers_slider_mode()
     }
 
     IMSlider *m_layers_slider = m_canvas->get_gcode_viewer().get_layers_slider();
-    // Orca: the plate's own vase mode, which may differ from the print preset's.
-    m_layers_slider->SetModeAndOnlyExtruder(one_extruder_printed_model, only_extruder, can_change_color, plate->get_spiral_vase_mode());
+    m_layers_slider->SetModeAndOnlyExtruder(one_extruder_printed_model, only_extruder, can_change_color);
 }
 
 void Preview::update_layers_slider(const std::vector<double>& layers_z, bool keep_z_range)
@@ -604,16 +603,16 @@ void Preview::update_layers_slider(const std::vector<double>& layers_z, bool kee
     bool sequential_print = (curr_print_seq == PrintSequence::ByObject);
     m_layers_slider->SetDrawMode(sequential_print);
 
-    // Orca: STUDIO-2621's clears, made on the plate's layer G-code at once: the slider made them by a deferred change
+    // Orca: STUDIO-2621's clear, made on the plate's layer G-code at once: the slider made it by a deferred change
     // event, and a second update of the slider before it re-read the plate's items, and the clear was lost. What follows
     // a tick edit -- the plate's slice invalidated (it was made with the items), Print and Export off, the project
-    // changed -- is still deferred, as the change event was: it reloads this preview.
+    // changed -- is still deferred, as the change event was: it reloads this preview. Upstream (#17054) left the vase
+    // half of it out: a vase plate's filament changes print.
     const bool gcode_only = plater->only_gcode_mode() || plater->using_exported_file();
     if (wxGetApp().is_editor() && !gcode_only) {
         int plate_print_index = -1;
         curr_plate->get_print(nullptr, nullptr, &plate_print_index);
-        if (clears_plate_layer_gcode(m_vase_by_plate, plate_print_index, curr_plate->get_spiral_vase_mode(), sequential_print) &&
-            !ticks_info_from_curr_plate.gcodes.empty()) {
+        if (clears_plate_layer_gcode(sequential_print) && !ticks_info_from_curr_plate.gcodes.empty()) {
             ticks_info_from_curr_plate.gcodes.clear();
             plater->model().plates_custom_gcodes[plater->get_partplate_list().get_curr_plate_index()].gcodes.clear();
             CallAfter([plate_print_index]() {

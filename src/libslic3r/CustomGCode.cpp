@@ -117,12 +117,10 @@ std::vector<std::pair<double, unsigned int>> custom_tool_changes(const Info& cus
     return custom_tool_changes;
 }
 
-ToolChangesOff tool_changes_off(Mode mode, size_t num_filaments, size_t object_filaments, bool by_layer, bool spiral_vase)
+ToolChangesOff tool_changes_off(Mode mode, size_t num_filaments, size_t object_filaments, bool by_layer)
 {
     if (!by_layer)
         return ToolChangesOff::by_object;
-    if (spiral_vase)
-        return ToolChangesOff::spiral_vase;
     if (num_filaments <= 1)
         return ToolChangesOff::one_filament;
     if (object_filaments != 1)
@@ -133,14 +131,14 @@ ToolChangesOff tool_changes_off(Mode mode, size_t num_filaments, size_t object_f
 }
 
 std::vector<ToolChangesOff> tool_change_effects(const Info& info, size_t num_filaments, const std::vector<int>& object_filaments,
-                                                bool by_layer, bool spiral_vase)
+                                                bool by_layer)
 {
     std::vector<ToolChangesOff> effects(info.gcodes.size(), ToolChangesOff::none);
     std::vector<size_t>         changes;
     for (size_t i = 0; i < info.gcodes.size(); ++i)
         if (info.gcodes[i].type == ToolChange)
             changes.push_back(i);
-    const ToolChangesOff plate = tool_changes_off(info.mode, num_filaments, object_filaments.size(), by_layer, spiral_vase);
+    const ToolChangesOff plate = tool_changes_off(info.mode, num_filaments, object_filaments.size(), by_layer);
     if (plate != ToolChangesOff::none) {
         for (size_t i : changes)
             effects[i] = plate;

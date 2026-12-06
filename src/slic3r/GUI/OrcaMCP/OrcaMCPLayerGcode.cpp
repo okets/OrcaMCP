@@ -46,9 +46,6 @@ std::optional<std::string> inactive_reason(CustomGCode::ToolChangesOff off, cons
     switch (off) {
     case CustomGCode::ToolChangesOff::by_object:
         return std::string("the plate prints one object after another, where the slicer takes no filament change at a layer");
-    case CustomGCode::ToolChangesOff::spiral_vase:
-        return std::string("the plate prints in spiral vase mode, where the slicer takes no filament change; it applies again once "
-                           "vase mode is off");
     case CustomGCode::ToolChangesOff::one_filament:
         return std::string("the project has one filament, so there is nothing to switch to: the slicer writes nothing for it (it "
                            "turns no filament change into a color change)");
@@ -73,7 +70,7 @@ std::vector<std::optional<CustomGCode::ToolChangesOff>> filament_change_effects(
 {
     if (rules.object_filaments) {
         const std::vector<CustomGCode::ToolChangesOff> effects =
-            CustomGCode::tool_change_effects(info, rules.slots.slots(), *rules.object_filaments, !rules.by_object, rules.spiral_vase);
+            CustomGCode::tool_change_effects(info, rules.slots.slots(), *rules.object_filaments, !rules.by_object);
         return {effects.begin(), effects.end()};
     }
     std::vector<std::optional<CustomGCode::ToolChangesOff>> effects(info.gcodes.size());
@@ -91,8 +88,6 @@ std::optional<std::string> filament_change_refusal(const LayerGcodeRules& rules,
     if (rules.slots.slots() < 2)
         return std::string("The project has one filament, so there is no filament to change to: add_filament_slot adds one");
     switch (filament_changes_off(rules, CustomGCode::MultiAsSingle).value_or(CustomGCode::ToolChangesOff::none)) {
-    case CustomGCode::ToolChangesOff::spiral_vase:
-        return std::string("The app offers no filament change at a layer in spiral vase mode, where the slicer takes none");
     case CustomGCode::ToolChangesOff::several_filaments:
         return std::string("The app offers a filament change at a layer only on a plate printed with one filament, and this "
                            "one prints with several (a part, a painting, or a feature's filament such as its walls' or infill's): "
@@ -216,7 +211,7 @@ std::optional<CustomGCode::ToolChangesOff> filament_changes_off(const LayerGcode
 {
     // What does not depend on the objects' filaments comes first in the rule; the rest needs their count.
     const CustomGCode::ToolChangesOff off = CustomGCode::tool_changes_off(mode, rules.slots.slots(), rules.object_filaments ? rules.object_filaments->size() : 1,
-                                                                          !rules.by_object, rules.spiral_vase);
+                                                                          !rules.by_object);
     if (!rules.object_filaments && (off == CustomGCode::ToolChangesOff::none || off == CustomGCode::ToolChangesOff::other_mode))
         return std::nullopt;
     return off;

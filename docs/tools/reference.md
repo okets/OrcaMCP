@@ -256,15 +256,16 @@ must reach: the top of its highest object as the slicer slices it (scaled by its
 over 100 % slices it shorter) less half the largest layer an object there can print with (with a variable layer
 height, the largest stored in its profile or its printer's nozzles allow, a `max_layer_height` of 0 being 3/4 of
 the nozzle), since the slicer stops once the next layer's middle would pass the top (a raft may lift the last layer
-past that). It is never true for a change the slicer does not reach. It has none on a plate printed by object, in
-spiral vase mode (the plate's own or the print preset's), on a plate whose objects print with several filaments
+past that). It is never true for a change the slicer does not reach. It has none on a plate printed by object,
+on a plate whose objects print with several filaments
 (a part, a painting, a mixed slot's components count once, a feature's filament such as its walls' counts where the
 feature prints), on a project of one filament (the slicer turns no filament change into a color change), for
 one recorded in another filament mode (an older project's), for one to the filament already printing there
 (the objects' own below the first change, the previous change's above it; the reason names the filament the
 slicer takes it for, and how the slot it names was mapped: a slot the project lacks is filament 1), and for
-one above the plate's last layer. The Preview's layer slider hides the first three and shows the rest, as upstream does; they all
-stay in the project, and a vase plate's apply again once vase mode is off.
+one above the plate's last layer. Spiral vase mode is not a reason: upstream (#17054) prints a vase plate's
+filament changes, the change layer flat. The Preview's layer slider hides the first two and shows the rest, as
+upstream does; they all stay in the project.
 
 With a prime tower printed, `prime_tower` also carries `position` (the front-left corner of the tower
 body), `position_is`, `size`, `brim_width_mm`, `body`, `footprint`, `footprint_includes_brim` and a
@@ -3131,8 +3132,8 @@ The slider's rules hold, and a call they rule out is refused before anything cha
 - Nothing at a layer while the plate prints by object (`set_plate_settings` `print_sequence: "by layer"` first).
 - A filament change only where the slicer takes one: on a project of several filaments, on a plate whose
   objects print with one of them as the slicer counts them (a part, a painting, a feature's filament such
-  as its walls' or infill's make several; a mixed slot counts once), not in spiral vase mode (the plate's
-  own, else the print preset's), and to a slot the project has.
+  as its walls' or infill's make several; a mixed slot counts once), and to a slot the project has. Spiral
+  vase mode is not a reason (upstream #17054): a vase plate's change prints, on a flat change layer.
 - The template only when the printer has template G-code (`template_custom_gcode`).
 - On a layer that already has G-code: custom G-code's text and a filament change's filament are
   edited in place, and `replaced` says what was there; any other kind there must be deleted first
@@ -3151,7 +3152,7 @@ steps, by the stamp they took when done), so several can be added in a row. Refu
 pipeline is busy or an arrange, orient or bed fill runs, and on a G-code preview. **Not an undo step**: the
 app's undo history does not hold layer G-code, so an undo neither removes nor restores it.
 
-What needs no layer is checked before the plate is made current, so such a refusal (by object, vase mode,
+What needs no layer is checked before the plate is made current, so such a refusal (by object,
 a template the printer lacks, a plate never sliced, nothing to delete) changes nothing. Once the call has
 made the plate current, or brought its Print up to settings changed since, every answer says so, success
 or refusal: `plate_made_current` {`previous_plate_index`, `switched`, `slice_invalidated`: the plate's slice

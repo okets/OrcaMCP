@@ -289,9 +289,9 @@ void IMSlider::SetTicksValues(const Info &custom_gcode_per_print_z)
     // on a plate printed with one), but kept: it was erased and the change posted, which wrote it out of the project
     // whenever the Preview showed the plate so, and the edit that made the plate print with one filament again found
     // it gone. An item on a layer another holds is kept the same way. GetTicksValues writes both back.
-    // STUDIO-2621's clears -- a plate printed by object, a plate whose vase mode changed -- were made here too, by
-    // the same deferred event, and are the Preview's now (clears_plate_layer_gcode): a second slider update before
-    // the event re-read the plate's items, and the clear was lost.
+    // STUDIO-2621's clear -- a plate printed by object -- was made here too, by the same deferred event, and is the
+    // Preview's now (clears_plate_layer_gcode): a second slider update before the event re-read the plate's items, and
+    // the clear was lost. Its vase half went away with upstream (#17054): a vase plate's filament changes print.
     const bool hide_filament_changes = !m_can_change_color && !m_gcode_only;
     for (const CustomGCode::Item &h : custom_gcode_per_print_z.gcodes) {
         const int tick = h.type == ToolChange && hide_filament_changes ? -1 : get_tick_from_value(h.print_z, true);
@@ -342,7 +342,7 @@ void IMSlider::SetDrawMode(bool is_sequential_print)
     m_can_change_color = m_can_change_color && !(m_draw_mode == dmSequentialFffPrint);
 }
 
-void IMSlider::SetModeAndOnlyExtruder(const bool is_one_extruder_printed_model, const int only_extruder, bool can_change_color, bool is_spiral_vase)
+void IMSlider::SetModeAndOnlyExtruder(const bool is_one_extruder_printed_model, const int only_extruder, bool can_change_color)
 {
     m_mode = !is_one_extruder_printed_model ? MultiExtruder : only_extruder < 0 ? SingleExtruder : MultiAsSingle;
     if (!m_ticks.mode || (m_ticks.empty() && m_ticks.mode != m_mode)) m_ticks.mode = m_mode;
@@ -352,9 +352,6 @@ void IMSlider::SetModeAndOnlyExtruder(const bool is_one_extruder_printed_model, 
 
     m_is_wipe_tower = m_mode != SingleExtruder;
 
-    // Orca: upstream (#17054) prints filament changes in spiral vase mode, so the plate's vase mode no longer keeps the
-    // menus from offering one; the parameter stays for the callers.
-    (void) is_spiral_vase;
     m_can_change_color = can_change_color;
 
     // close opened menu window after reslice

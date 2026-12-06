@@ -27,8 +27,8 @@ std::optional<std::vector<double>> plate_layer_zs(PartPlate& plate);
 bool plate_layers_may_be_known(PartPlate& plate);
 
 // What decides what the Preview's layer slider offers on `plate`: the project's slots and colours, the plate's
-// filaments, vase mode (its own, else the print preset's) and print sequence, and the filaments its objects print as
-// the slicer counts them when its Print is current. Main thread.
+// filaments and print sequence, and the filaments its objects print as the slicer counts them when its Print is
+// current. Vase mode decides nothing (upstream #17054). Main thread.
 LayerGcodeRules layer_gcode_rules(Plater& plater, PartPlate& plate);
 
 // Into `rules`, what tells how high the slicer's layers of `plate` reach before it is sliced (layers_reach_mm): the top

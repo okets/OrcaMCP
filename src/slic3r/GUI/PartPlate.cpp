@@ -3237,7 +3237,7 @@ std::vector<int> PartPlate::get_extruders(bool conside_custom_gcode, const Dynam
 			// Orca: only the filament changes the slicer may take (CustomGCode::tool_changes_apply): the others print
 			// nothing, and counted they made a filament the plate never prints used. The objects' filaments here are
 			// the fewest the slicer counts (a feature's may add one), so a change it may take is listed, never missed.
-			// The plate's own reasons first (by object, vase mode, one filament, another mode), which need no object;
+			// The plate's own reasons first (by object, one filament, another mode), which need no object;
 			// then which objects the slicer prints, against one build volume.
 			const auto plate_gcodes = m_model->plates_custom_gcodes.find(m_plate_index);
 			const bool has_changes  = plate_gcodes != m_model->plates_custom_gcodes.end() &&
@@ -3248,9 +3248,8 @@ std::vector<int> PartPlate::get_extruders(bool conside_custom_gcode, const Dynam
 				if (const auto* global = glb_config.option<ConfigOptionEnum<PrintSequence>>("print_sequence"))
 					sequence = global->value;
 			const bool by_layer = sequence != PrintSequence::ByObject;
-			const bool vase     = get_spiral_vase_mode(glb_config);
 			std::vector<int> object_filaments;
-			if (has_changes && CustomGCode::tool_changes_apply(plate_gcodes->second.mode, size_t(nums_extruders), 1, by_layer, vase)) {
+			if (has_changes && CustomGCode::tool_changes_apply(plate_gcodes->second.mode, size_t(nums_extruders), 1, by_layer)) {
 				const BuildVolume build_volume = slicing_build_volume();
 				for (const auto& [obj_idx, filaments] : filaments_by_object)
 					if (slicer_prints_object(obj_idx, build_volume))
@@ -3258,7 +3257,7 @@ std::vector<int> PartPlate::get_extruders(bool conside_custom_gcode, const Dynam
 			}
 			sort_remove_duplicates(object_filaments);
 			if (has_changes &&
-				CustomGCode::tool_changes_apply(plate_gcodes->second.mode, size_t(nums_extruders), object_filaments.size(), by_layer, vase)) {
+				CustomGCode::tool_changes_apply(plate_gcodes->second.mode, size_t(nums_extruders), object_filaments.size(), by_layer)) {
 				for (auto item : plate_gcodes->second.gcodes) {
 					if (item.type == CustomGCode::Type::ToolChange && item.extruder <= nums_extruders)
 						plate_extruders.push_back(item.extruder);

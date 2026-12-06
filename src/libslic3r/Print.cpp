@@ -791,12 +791,11 @@ std::vector<unsigned int> Print::extruders(bool conside_custom_gcode) const
 
     if (conside_custom_gcode) {
         // Orca: only the filament changes the slicer applies: the others -- on a plate that prints with several
-        // filaments, by object or in vase mode -- print nothing, and counted they made a filament the plate never
-        // prints used.
+        // filaments or by object -- print nothing, and counted they made a filament the plate never prints used.
         const auto plate = m_model.plates_custom_gcodes.find(m_model.curr_plate_index);
         if (plate != m_model.plates_custom_gcodes.end() &&
             CustomGCode::tool_changes_apply(plate->second.mode, m_config.filament_colour.size(), object_filaments,
-                                            m_config.print_sequence == PrintSequence::ByLayer, m_config.spiral_mode.value))
+                                            m_config.print_sequence == PrintSequence::ByLayer))
             this->append_tool_change_extruders(extruders);
     }
     // The supports and the brim list the object filaments again. Count each one once for the wipe tower filament.

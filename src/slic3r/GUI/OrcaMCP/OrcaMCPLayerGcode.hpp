@@ -50,9 +50,10 @@ struct LayerGcodeRules
     std::optional<double> objects_top_mm;
     double                largest_layer_mm    = 0.;
     double                z_shrinkage_percent = 100.;
-    bool                       spiral_vase          = false; // the plate's own vase mode, else the print preset's
     bool                       by_object            = false; // the plate prints one object after another
     bool                       template_gcode_empty = true;  // the printer's template_custom_gcode
+    // The plate's spiral vase mode is not here: upstream (#17054) prints a vase plate's filament changes (the change
+    // layer flat), so vase mode decides nothing about them, here or in CustomGCode::tool_changes_off.
 };
 
 // The slider's mode, which it writes into the plate's Info with every change: MultiAsSingle when the
@@ -109,8 +110,8 @@ struct LayerGcodeChange
 // slider's Edit would (a custom G-code's text, a filament change's filament). Returns why not, before
 // changing anything: a by-object plate; a layer that holds another kind (the slider offers only Delete
 // there); a template the printer has none of; empty or too long custom G-code; a filament change on a
-// project of one filament, on a plate printed with several, in spiral vase, or to a slot the project
-// lacks. A request for what is already there changes nothing.
+// project of one filament, on a plate printed with several, or to a slot the project lacks. A request for
+// what is already there changes nothing.
 std::optional<std::string> add_layer_gcode(CustomGCode::Info& info, const std::vector<double>& layer_zs, std::size_t layer,
                                            const LayerGcodeRequest& request, const LayerGcodeRules& rules, LayerGcodeChange& change);
 

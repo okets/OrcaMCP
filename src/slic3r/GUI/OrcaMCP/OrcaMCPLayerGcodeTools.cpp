@@ -96,14 +96,13 @@ LayerGcodeRules layer_gcode_rules(Plater& plater, PartPlate& plate)
     rules.slots           = filament_slots_state();
     rules.filament_colors = plater.get_extruder_colors_from_plater_config();
     rules.plate_filaments = plate.get_extruders_without_support();
-    // As the Preview's slider decides (Preview::update_layers_slider_mode): the Print's own count, and the plate's
-    // own vase mode, else the print preset's.
+    // As the Preview's slider decides (Preview::update_layers_slider_mode): the Print's own count. The plate's vase
+    // mode is not read: upstream (#17054) prints a vase plate's filament changes, so it decides nothing about them.
     if (plate_print_is_current(plater, plate)) {
         std::vector<int>& filaments = rules.object_filaments.emplace();
         for (unsigned int filament : plate.fff_print()->object_extruders())
             filaments.push_back(int(filament) + 1);
     }
-    rules.spiral_vase          = plate.get_spiral_vase_mode();
     rules.by_object            = plate.get_real_print_seq() == PrintSequence::ByObject;
     rules.template_gcode_empty = config.opt_string("template_custom_gcode").empty();
     return rules;
@@ -372,8 +371,8 @@ void Slic3r::GUI::OrcaMCPServer::register_layer_gcode_tools()
         "(filament: the slot to change to), custom G-code (gcode) or the printer's template G-code. The layer is given by its "
         "number (layer, as the slider numbers them) or height (z), on the current plate or plate_index, which must have been "
         "sliced as the settings are now. The slider's rules hold: nothing at a layer while the plate prints by object; a "
-        "filament change only where the slicer takes one (several filaments, the plate's objects printing with one, not in "
-        "spiral vase mode); the template only when the printer has one; custom G-code of 1 to 1023 characters. What needs no "
+        "filament change only where the slicer takes one (several filaments on the printer, the plate's objects printing "
+        "with one); the template only when the printer has one; custom G-code of 1 to 1023 characters. What needs no "
         "layer is checked first; then the plate is made current, as the slider edits the plate shown, and every answer says "
         "so (plate_made_current, with whether its slice was invalidated). On a layer that already has G-code, a custom "
         "G-code's text and a filament change's filament are changed (replaced says what was there); anything else there must "

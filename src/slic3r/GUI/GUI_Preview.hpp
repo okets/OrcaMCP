@@ -11,7 +11,6 @@
 
 //BBS: add print base
 
-#include <map>
 #include <string>
 #include <wx/window.h>
 
@@ -105,8 +104,6 @@ class Preview : public wxPanel
 
     unsigned int m_number_extruders { 1 };
     bool m_keep_current_preview_type{ false };
-    // Orca: each plate's vase mode when the Preview last showed it, by print index (clears_plate_layer_gcode).
-    std::map<int, bool> m_vase_by_plate;
 
     //bool m_loaded { false };
     //BBS: add logic for preview print

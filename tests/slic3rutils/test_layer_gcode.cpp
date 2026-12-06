@@ -93,9 +93,8 @@ TEST_CASE("the slider offers no filament change where it greys the menu", "[Laye
     LayerGcodeChange  change;
     CHECK(mentions(add_layer_gcode(info, k_layers, 2, change_to(1), rules(1), change), "one filament"));
     CHECK(mentions(add_layer_gcode(info, k_layers, 2, change_to(2), rules(2, {1, 2}), change), "prints with several"));
-    LayerGcodeRules vase = rules();
-    vase.spiral_vase     = true;
-    CHECK(mentions(add_layer_gcode(info, k_layers, 2, change_to(2), vase, change), "spiral vase"));
+    // Spiral vase mode is not a reason: upstream (#17054) prints a vase plate's filament changes (the change layer
+    // flat), so the menu greys nothing out for it and the rules here do not even carry the plate's vase mode.
     // A slot the project lacks, as set_object_config refuses one.
     CHECK(mentions(add_layer_gcode(info, k_layers, 2, change_to(3), rules(), change), "filament 3 names no filament slot: the project has 2"));
     CHECK(mentions(add_layer_gcode(info, k_layers, 2, change_to(0), rules(), change), "filament 0 names no filament slot"));
@@ -103,8 +102,8 @@ TEST_CASE("the slider offers no filament change where it greys the menu", "[Laye
 }
 
 // The slider shows and offers filament changes by the slicer's rule (CustomGCode::tool_changes_off), with the
-// filaments the plate's objects print as the slicer counts them: a feature's filament counts though the parts
-// print with one, and a vase plate takes none. MCP decides by the same rule.
+// filaments the plate's objects print as the slicer counts them: a feature's filament counts though the parts print
+// with one. Vase mode is not part of the rule (upstream #17054). MCP decides by the same rule.
 TEST_CASE("a filament change is offered only where the slicer would take it", "[LayerGcode][orcamcp]")
 {
     CustomGCode::Info info;
@@ -112,10 +111,6 @@ TEST_CASE("a filament change is offered only where the slicer would take it", "[
     LayerGcodeRules   walls_on_2 = rules(3, {1});
     walls_on_2.object_filaments  = std::vector<int>{1, 2}; // the parts print with filament 1, their walls with filament 2
     CHECK(mentions(add_layer_gcode(info, k_layers, 2, change_to(3), walls_on_2, change), "prints with several"));
-    // The plate's own vase mode, which the tools read from the plate (PartPlate::get_spiral_vase_mode).
-    LayerGcodeRules vase = rules(3, {1});
-    vase.spiral_vase     = true;
-    CHECK(mentions(add_layer_gcode(info, k_layers, 2, change_to(3), vase, change), "spiral vase"));
     CHECK(info.gcodes.empty());
 }
 
@@ -126,9 +121,9 @@ TEST_CASE("a request is refused without its layer, and one that needs the plate'
     LayerGcodeRules by_object = rules();
     by_object.by_object       = true;
     CHECK(mentions(layer_gcode_request_refusal(a_pause(), by_object), "by object"));
-    LayerGcodeRules vase = rules();
-    vase.spiral_vase     = true;
-    CHECK(mentions(layer_gcode_request_refusal(change_to(2), vase), "spiral vase"));
+    // A vase plate's filament change is asked for and let through like any other (upstream #17054): the rules hold
+    // no vase mode to refuse on. The plate-level test below shows a vase plate taking its change.
+    CHECK_FALSE(layer_gcode_request_refusal(change_to(2), rules()).has_value());
     CHECK(mentions(layer_gcode_request_refusal(custom(""), rules()), "must not be empty"));
 
     LayerGcodeRules not_current = rules(2, {1, 2});
@@ -137,8 +132,9 @@ TEST_CASE("a request is refused without its layer, and one that needs the plate'
     CHECK(mentions(layer_gcode_request_refusal(change_to(2), rules(2, {1, 2})), "prints with several"));
 }
 
-// Whether the slicer takes a filament change goes with it, where the slider hides one it does not: on a vase plate,
-// by object, on a plate whose objects print with several filaments, and in another mode (an older project's).
+// Whether the slicer takes a filament change goes with it, where the slider hides one it does not: by object, on a
+// plate whose objects print with several filaments, and in another mode (an older project's). Not in a vase: upstream
+// (#17054) prints a vase plate's changes.
 TEST_CASE("a filament change says whether the slicer takes it, and why not", "[LayerGcode][orcamcp]")
 {
     CustomGCode::Info info;
@@ -152,18 +148,20 @@ TEST_CASE("a filament change says whether the slicer takes it, and why not", "[L
     const LayerGcodeRules plain = rules();
     CHECK_FALSE(layer_gcodes_json(info, &k_layers, &plain).at(0).contains("active")); // a pause
 
-    LayerGcodeRules vase = rules();
-    vase.spiral_vase     = true;
-    vase.object_filaments.reset(); // known or not, a vase plate takes none
-    CHECK(change_of(vase).at("active") == false);
-    CHECK(change_of(vase).at("inactive_reason").get<std::string>().find("spiral vase") != std::string::npos);
-
     CHECK(change_of(rules(2, {1, 2})).at("active") == false);
     CHECK(change_of(rules(2, {1, 2})).at("inactive_reason").get<std::string>().find("several filaments") != std::string::npos);
 
     LayerGcodeRules not_current = rules();
     not_current.object_filaments.reset();
     CHECK(change_of(not_current).at("active").is_null());
+
+    // A plate-level reason that needs no object filaments says so even when they are not known: a change saved
+    // before the plate turned to print-by-object is inactive on the other plate too.
+    LayerGcodeRules not_current_by_object = rules();
+    not_current_by_object.by_object       = true;
+    not_current_by_object.object_filaments.reset();
+    CHECK(change_of(not_current_by_object).at("active") == false);
+    CHECK(change_of(not_current_by_object).at("inactive_reason").get<std::string>().find("one object after another") != std::string::npos);
 
     info.mode = CustomGCode::MultiExtruder;
     CHECK(change_of(rules()).at("active") == false);
@@ -496,17 +494,18 @@ TEST_CASE("layers read from a slice are that slice's until an object's layers ar
 // The slider takes the plate's layer G-code when the Preview shows it (SetTicksValues) and gives it back
 // (GetTicksValues), which the plater writes into the project on the slider's change. It erased every filament
 // change of the plate shown once it printed with several filaments, and wrote that to the project; and a
-// static "last vase mode" cleared the ticks of whichever plate was shown next after any vase toggle.
+// static "last vase mode" cleared the ticks of whichever plate was shown next after any vase toggle (upstream
+// #17054 took that out: a vase plate's filament changes print, so vase mode decides nothing in the slider).
 
 namespace {
 
-// A slider over k_layers for a plate that prints with one filament (`several`: with several), in vase mode or not.
-std::unique_ptr<GUI::IMSlider> slider_for(bool several = false, bool vase = false)
+// A slider over k_layers for a plate that prints with one filament (`several`: with several).
+std::unique_ptr<GUI::IMSlider> slider_for(bool several = false)
 {
     auto slider = std::make_unique<GUI::IMSlider>(0, int(k_layers.size()) - 1, 0, int(k_layers.size()) - 1);
     slider->SetSliderValues(k_layers);
     slider->SetMaxValue(int(k_layers.size()) - 1);
-    slider->SetModeAndOnlyExtruder(/*is_one_extruder_printed_model=*/true, /*only_extruder=*/1, /*can_change_color=*/!several, vase);
+    slider->SetModeAndOnlyExtruder(/*is_one_extruder_printed_model=*/true, /*only_extruder=*/1, /*can_change_color=*/!several);
     slider->SetDrawMode(/*is_sequential_print=*/false);
     slider->SetGcodeOnly(false);
     return slider;
@@ -557,31 +556,15 @@ TEST_CASE("two items at one layer both stay, though the slider shows one tick th
     CHECK(slider->GetTicksValues().gcodes.size() == 2);
 }
 
-// STUDIO-2621 clears a plate's layer G-code once it no longer works: printed by object, or after a vase toggle.
-// The Preview makes the clear on the plate's items at once (the slider's deferred change event lost it when the
-// slider was updated twice before it), and a static "last vase mode" cleared whichever plate was shown next.
-TEST_CASE("a vase toggle clears the layer G-code of the plate it was made on, not of the next plate shown", "[LayerGcode][orcamcp]")
-{
-    std::map<int, bool> vase_by_plate;
-    const auto          shown = [&vase_by_plate](int plate, bool vase) {
-        return GUI::clears_plate_layer_gcode(vase_by_plate, plate, vase, /*by_object=*/false);
-    };
-    CHECK_FALSE(shown(/*plate=*/1, /*vase=*/false));
-    // Another plate, first shown in vase mode: its ticks are its own.
-    CHECK_FALSE(shown(/*plate=*/2, /*vase=*/true));
-    // Back to the first plate, whose mode did not change: they stay, as often as it is shown.
-    CHECK_FALSE(shown(1, false));
-    CHECK_FALSE(shown(1, false));
-    // The first plate switched to vase mode: its ticks no longer work, and go -- once.
-    CHECK(shown(1, true));
-    CHECK_FALSE(shown(1, true));
-    CHECK_FALSE(shown(2, true));
-}
-
+// STUDIO-2621 clears a plate's layer G-code once it no longer works: printed by object. (Its other half, a vase
+// toggle, went with upstream #17054: a vase plate's filament changes print, so its ticks still work.) The Preview
+// makes the clear on the plate's items at once: the slider's deferred change event lost it when the slider was
+// updated twice before it.
 TEST_CASE("a plate printed by object has its layer G-code cleared, as upstream means to", "[LayerGcode][orcamcp]")
 {
-    std::map<int, bool> vase_by_plate;
-    CHECK(GUI::clears_plate_layer_gcode(vase_by_plate, 1, false, /*by_object=*/true));
+    CHECK(GUI::clears_plate_layer_gcode(/*by_object=*/true));
+    // By layer, whatever else the plate is: the items stay, shown as often as the plate is.
+    CHECK_FALSE(GUI::clears_plate_layer_gcode(/*by_object=*/false));
 }
 
 // The slider no longer clears anything itself: shown by object, it keeps the plate's items (the Preview has
@@ -616,12 +599,13 @@ TEST_CASE("a plate's filament change counts as a filament it uses only where the
     by_object.set_deserialize_strict({{"print_sequence", "by object"}});
     CHECK(plate.get_extruders(true, by_object, project) == std::vector<int>{1});
 
-    // In vase mode, the plate's own or the print preset's, the slicer takes no filament change.
+    // Upstream (#17054): a vase plate takes its filament changes too -- the change layer prints flat and the spiral
+    // resumes -- so neither the print settings' vase mode nor the plate's own keeps the change from counting.
     DynamicPrintConfig vase = by_layer;
     vase.set_deserialize_strict({{"spiral_mode", 1}});
-    CHECK(plate.get_extruders(true, vase, project) == std::vector<int>{1});
+    CHECK(plate.get_extruders(true, vase, project) == std::vector<int>{1, 3});
     plate.config()->set_key_value("spiral_mode", new ConfigOptionBool(true));
-    CHECK(plate.get_extruders(true, by_layer, project) == std::vector<int>{1});
+    CHECK(plate.get_extruders(true, by_layer, project) == std::vector<int>{1, 3});
     plate.config()->erase("spiral_mode");
 
     Vec3d beside = plate_list_fixtures::centre_of(*plates, 0);

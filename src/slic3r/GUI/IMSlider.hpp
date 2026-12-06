@@ -108,13 +108,11 @@ public:
     void SetExtraStyle(long style) { m_extra_style = style; }
     void SetManipulationMode(CustomGCode::Mode mode) { m_mode = mode; }
     CustomGCode::Mode GetManipulationMode() const { return m_mode; }
-    // Orca: is_spiral_vase is the plate's own (PartPlate::get_spiral_vase_mode), not the print preset's.
-    void SetModeAndOnlyExtruder(const bool is_one_extruder_printed_model, const int only_extruder, bool can_change_color, bool is_spiral_vase);
+    void SetModeAndOnlyExtruder(const bool is_one_extruder_printed_model, const int only_extruder, bool can_change_color);
     void SetExtruderColors(const std::vector<std::string> &extruder_colors);
     // The filaments the menus offer for a filament change, one colour each.
     const std::vector<std::string>& GetExtruderColors() const { return m_extruder_colors; }
-    // Whether the menus offer Change Filament: the plate's objects print with one filament, not in spiral vase
-    // mode and not by object.
+    // Whether the menus offer Change Filament: the plate's objects print with one filament, and not by object.
     bool can_change_color() const { return m_can_change_color; }
 
     bool IsNewPrint();
