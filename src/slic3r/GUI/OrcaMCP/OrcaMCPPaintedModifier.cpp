@@ -257,12 +257,15 @@ std::optional<std::string> seed_fill_argument_refusal(const std::string& selecti
     if (selection != "connected" && params.contains("angle"))
         return std::string("angle belongs to selection 'connected': it stops the fill at edges sharper than it. Use selection "
                            "'connected' with a seed, or leave angle out");
-    if (selection != "planar")
-        for (const char* key : {"plane_distance_mm", "connected_only"})
+    if (selection != "planar") {
+        static const std::pair<const char*, const char*> planar_arguments[] = {
+            {"plane_distance_mm", "it is how far from the seed facet's plane the planar fill reaches"},
+            {"connected_only", "it limits the planar fill to the faces connected to the seed"}};
+        for (const auto& [key, what] : planar_arguments)
             if (params.contains(key))
-                return std::string(key) + " belongs to selection 'planar': it bounds the planar fill's distance from the seed "
-                       "facet's plane, or limits it to the faces connected to the seed. Use selection 'planar' with a seed, or "
-                       "leave " + key + " out";
+                return std::string(key) + " belongs to selection 'planar': " + what + ". Use selection 'planar' with a seed, "
+                       "or leave " + key + " out";
+    }
     return std::nullopt;
 }
 
