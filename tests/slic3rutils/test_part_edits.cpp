@@ -9,6 +9,7 @@
 #include "libslic3r/Geometry.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/TriangleMesh.hpp"
+#include "libslic3r/TriangleSelector.hpp"
 
 #include <algorithm>
 #include <boost/filesystem.hpp>
@@ -224,21 +225,60 @@ TEST_CASE("A split to objects needs more than one piece", "[PartEdits][orcamcp]"
     CHECK(splits_to_several_objects(one_part_object(model, mesh_fixtures::separate_cubes(2))));
     CHECK(splits_to_several_objects(two_part_object(model)));
 
-    // One solid part and a modifier split into one object: the modifier is not a piece.
-    ModelObject& with_modifier = two_part_object(model);
-    with_modifier.volumes[1]->set_type(ModelVolumeType::PARAMETER_MODIFIER);
-    CHECK_FALSE(splits_to_several_objects(with_modifier));
-    CHECK(mentions(split_refusal(3, with_modifier, SplitTarget::objects, std::nullopt, false, {}), "one"));
+    // One solid part and a modifier split into the part's shells (upstream 77dbd7dbdc counts model
+    // parts only): the modifier is no piece, but it no longer keeps the object from splitting.
+    ModelObject& shells_with_modifier = one_part_object(model, mesh_fixtures::separate_cubes(2));
+    add_part(shells_with_modifier, cube_at(2., Vec3d(1., 1., 1.)), ModelVolumeType::PARAMETER_MODIFIER);
+    CHECK(splits_to_several_objects(shells_with_modifier));
+    CHECK_FALSE(split_refusal(3, shells_with_modifier, SplitTarget::objects, std::nullopt, false, {}));
+
+    // With one shell the split still leaves one object, whatever else the object holds.
+    ModelObject& cube_with_modifier = one_part_object(model, its_make_cube(10., 10., 10.));
+    add_part(cube_with_modifier, cube_at(2., Vec3d(1., 1., 1.)), ModelVolumeType::PARAMETER_MODIFIER);
+    CHECK_FALSE(splits_to_several_objects(cube_with_modifier));
+    CHECK(mentions(split_refusal(4, cube_with_modifier, SplitTarget::objects, std::nullopt, false, {}), "one part with one shell"));
 }
 
-TEST_CASE("A split to objects leaves the object's modifiers, negative and support volumes behind", "[PartEdits][orcamcp]")
+TEST_CASE("A split drops only a painted modifier no piece of its part holds", "[PartEdits][orcamcp]")
 {
-    Model        model;
-    ModelObject& object = two_part_object(model);
-    add_part(object, cube_at(2., Vec3d(1, 1, 1)), ModelVolumeType::PARAMETER_MODIFIER);
-    add_part(object, cube_at(2., Vec3d(1, 1, 1)), ModelVolumeType::NEGATIVE_VOLUME);
-    add_part(object, cube_at(2., Vec3d(1, 1, 1)), ModelVolumeType::SUPPORT_ENFORCER);
-    CHECK(volumes_dropped_by_split_to_objects(object) == std::vector<int>{2, 3, 4});
+    Model model;
+    // A 10 mm cube at the origin with a flat two-facet square beside it: ModelObject::split makes a
+    // piece of the cube's shell only (the square's has fewer than 3 facets), so paint that lies on
+    // the square reaches no piece. The cube holds facets 0..11, the square 12..13.
+    ModelObject& object  = one_part_object(model, mesh_fixtures::cube_with(mesh_fixtures::flat_square()));
+    ModelVolume* painted = object.add_painted_modifier(*object.volumes[0]);
+    const int    painted_id = int(std::find(object.volumes.begin(), object.volumes.end(), painted) - object.volumes.begin());
+    // The volumes a split carries: they stand in the object so the list below proves they never drop.
+    add_part(object, cube_at(2., Vec3d(1., 1., 1.)), ModelVolumeType::PARAMETER_MODIFIER);
+    add_part(object, cube_at(2., Vec3d(1., 1., 1.)), ModelVolumeType::NEGATIVE_VOLUME);
+    add_part(object, cube_at(2., Vec3d(1., 1., 1.)), ModelVolumeType::SUPPORT_ENFORCER);
+
+    auto paint = [](ModelVolume& volume, const std::vector<int>& facets) {
+        TriangleSelector selector(volume.mesh());
+        for (const int facet : facets)
+            selector.set_facet(facet, EnforcerBlockerType(1));
+        volume.painted_modifier_facets.set(selector);
+    };
+
+    // Painted nowhere: no piece holds any of its paint, so upstream copies it to none.
+    CHECK(painted_modifiers_dropped_by_split(object) == std::vector<int>{painted_id});
+
+    // Paint on the cube: its shell becomes a piece, and the modifier goes there.
+    paint(*painted, {0});
+    CHECK(painted_modifiers_dropped_by_split(object).empty());
+
+    // Paint on the square only: the shell it belongs to gets no piece, so the modifier goes nowhere.
+    paint(*painted, {12});
+    CHECK(painted_modifiers_dropped_by_split(object) == std::vector<int>{painted_id});
+
+    // A multi-part object gives the modifier the piece of its host part, whose mesh holds the paint.
+    Model        pair_model;
+    ModelObject& pair      = two_part_object(pair_model);
+    ModelVolume* on_second = pair.add_painted_modifier(*pair.volumes[1]);
+    CHECK(painted_modifiers_dropped_by_split(pair) ==
+          std::vector<int>{int(std::find(pair.volumes.begin(), pair.volumes.end(), on_second) - pair.volumes.begin())}); // still unpainted
+    paint(*on_second, {0});
+    CHECK(painted_modifiers_dropped_by_split(pair).empty());
 }
 
 TEST_CASE("A split to parts splits the named volume, which needs several shells", "[PartEdits][orcamcp]")

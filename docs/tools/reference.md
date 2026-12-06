@@ -1028,8 +1028,12 @@ Split an object as the object list's Split does: into objects, or one volume int
 **`to: "objects"`** (`Plater::split_object`): each piece keeps its place and is one of the last objects
 afterwards (`new_object_ids`, `new_objects` as `get_scene_info` describes them); the original's index is
 free, so every object after it moves down by one (`object_ids_shifted`). A multi-part object splits by
-solid part (a part of several shells stays one object: split it to parts first); its modifiers,
-negative volumes and support volumes are not carried (`dropped_volumes`). `floating_pieces` is
+solid part (a part of several shells stays one object: split it to parts first), a one-part object by
+shells even when it holds modifiers. Every piece gets the negative parts, modifiers, support blockers
+and enforcers its box overlaps (one that overlaps none goes to the first piece), and a painted modifier
+goes to the pieces of its part that hold its paint: `carried_volumes` lists each non-part volume with
+the `object_ids` holding its copies, and a painted modifier no piece holds is dropped and named in
+`dropped_volumes`. `floating_pieces` is
 `kept_height` or `dropped_to_bed` when the app asked about floating pieces, `null` when none floated.
 
 **`to: "parts"`** (`ObjectList::split`): the volume becomes one part per shell, named `<name>_1`, `_2`,

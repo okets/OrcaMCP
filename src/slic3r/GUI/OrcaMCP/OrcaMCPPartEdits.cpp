@@ -14,6 +14,7 @@
 #include "libslic3r/Geometry.hpp"
 #include "libslic3r/Model.hpp"
 #include "libslic3r/PrintConfig.hpp"
+#include "libslic3r/TriangleSelector.hpp"
 
 #include <boost/algorithm/string/predicate.hpp>
 
@@ -304,22 +305,68 @@ std::string cut_refusal(int object_id, const std::vector<int>& siblings, const s
 
 // ---- split_object ----
 
-bool splits_to_several_objects(const ModelObject& object)
+namespace {
+
+// The object's model parts, in volume order.
+std::vector<const ModelVolume*> model_parts(const ModelObject& object)
 {
-    if (object.volumes.size() == 1)
-        return object.volumes.front()->is_model_part() && object.volumes.front()->is_splittable();
-    const auto solid = std::count_if(object.volumes.begin(), object.volumes.end(), [](const ModelVolume* v) {
-        return v->is_model_part() && v->mesh().facets_count() >= 3;
-    });
-    return solid > 1;
+    std::vector<const ModelVolume*> parts;
+    for (const ModelVolume* volume : object.volumes)
+        if (volume->is_model_part())
+            parts.push_back(volume);
+    return parts;
 }
 
-std::vector<int> volumes_dropped_by_split_to_objects(const ModelObject& object)
+} // namespace
+
+bool splits_to_several_objects(const ModelObject& object)
+{
+    // ModelObject::split counts model parts only (upstream 77dbd7dbdc): one part splits into its
+    // shells whatever else the object holds; a multi-part object into one object per part with a
+    // mesh of at least 3 facets.
+    const std::vector<const ModelVolume*> parts = model_parts(object);
+    if (parts.size() == 1)
+        return parts.front()->is_splittable();
+    const auto with_mesh = std::count_if(parts.begin(), parts.end(), [](const ModelVolume* v) { return v->mesh().facets_count() >= 3; });
+    return with_mesh > 1;
+}
+
+std::vector<int> painted_modifiers_dropped_by_split(const ModelObject& object)
 {
     std::vector<int> dropped;
-    for (std::size_t i = 0; i < object.volumes.size(); ++i)
-        if (!object.volumes[i]->is_model_part())
+    const std::vector<const ModelVolume*> parts = model_parts(object);
+    for (std::size_t i = 0; i < object.volumes.size(); ++i) {
+        const ModelVolume* volume = object.volumes[i];
+        if (!volume->is_painted_modifier())
+            continue;
+        const ModelVolume* host = object.painted_modifier_host(*volume);
+        bool               carried = false;
+        // Upstream's has_paint_on (ModelObject::split, ae92e7d071): translation(piece.offset) *
+        // piece.part->get_matrix() rebuilds the host part's full matrix once split() has zeroed the
+        // piece's own offset, so on the object before the split it is the host's matrix as it stands.
+        const Transform3d host_to_modifier = host ? volume->get_matrix().inverse() * host->get_matrix() : Transform3d::Identity();
+        auto              holds_paint = [&](const indexed_triangle_set& piece_its) {
+            return !TriangleSelector::remap_painting(volume->mesh().its, volume->painted_modifier_facets.get_data(), piece_its, host_to_modifier, {})
+                        .triangles_to_split.empty();
+        };
+        // split() makes no piece from a part whose mesh has fewer than 3 facets, and reads no paint
+        // of a volume whose mesh is empty.
+        if (host && host->mesh().facets_count() >= 3 && !volume->mesh().empty()) {
+            if (parts.size() > 1) {
+                // The host part is one piece holding its whole mesh.
+                carried = holds_paint(host->mesh().its);
+            } else {
+                // The one part splits into its shells; only those with 3 facets become pieces.
+                for (const TriangleMesh& shell : host->mesh().split())
+                    if (shell.facets_count() >= 3 && holds_paint(shell.its)) {
+                        carried = true;
+                        break;
+                    }
+            }
+        }
+        if (!carried)
             dropped.push_back(int(i));
+    }
     return dropped;
 }
 
@@ -341,10 +388,14 @@ std::optional<std::string> split_refusal(int object_id, const ModelObject& objec
                                "pass to: \"parts\" with its volume_id)");
         if (splits_to_several_objects(object))
             return std::nullopt;
-        if (object.volumes.size() == 1)
+        const std::size_t parts = model_part_count(object);
+        if (parts == 1)
             return object_text(object_id) + " is one part with one shell, so a split leaves one object: there is nothing to split";
-        return object_text(object_id) + " has one solid part, and a split to objects makes one object per solid part: split that "
-                                        "part into parts first (to: \"parts\" with its volume_id), then split the object";
+        if (parts == 0)
+            return object_text(object_id) + " has no solid part, and a split to objects makes one object per solid part: add a part first "
+                                            "(add_volume)";
+        return object_text(object_id) + " has one solid part with a mesh, and a split to objects makes one object per solid part that has "
+                                       "one: split that part into parts first (to: \"parts\" with its volume_id), then split the object";
     }
     if (keep_height_given)
         return std::string("keep_height answers the question a split to objects asks about floating pieces; a split to parts "

@@ -776,11 +776,44 @@ std::vector<int> ids_from(std::size_t first, std::size_t end)
     return ids;
 }
 
+// A non-part volume of the object before the split, remembered so the answer can name it after the
+// split deletes that object: its copies in the pieces are matched by name and type, as upstream's
+// ModelObject::split copies the volume as it is.
+struct AuxVolumeSource
+{
+    int         volume_id;
+    std::string name;
+    std::string type;
+};
+
+// carried_volumes: for each non-part volume of the original, the new objects holding a copy. A
+// painted modifier holds none when it was dropped; an empty volume upstream copies nowhere also
+// holds none.
+nlohmann::json carried_volumes_json(const std::vector<AuxVolumeSource>& sources, const Model& model, std::size_t first)
+{
+    nlohmann::json carried = nlohmann::json::array();
+    for (const AuxVolumeSource& source : sources) {
+        nlohmann::json object_ids = nlohmann::json::array();
+        for (std::size_t i = first; i < model.objects.size(); ++i)
+            for (const ModelVolume* volume : model.objects[i]->volumes)
+                if (volume->name == source.name && volume_type_name(volume->type()) == source.type) {
+                    object_ids.push_back(int(i));
+                    break;
+                }
+        carried.push_back({{"volume_id", source.volume_id}, {"name", source.name}, {"type", source.type}, {"object_ids", object_ids}});
+    }
+    return carried;
+}
+
 nlohmann::json split_to_objects(Plater& plater, int object_id, ModelObject& object, bool keep_height, const McpDialogSuppressionGuard& guard)
 {
-    Model&            model     = plater.model();
-    const std::string name      = object.name;
-    const nlohmann::json dropped = rows_of(object, volumes_dropped_by_split_to_objects(object));
+    Model&             model     = plater.model();
+    const std::string  name      = object.name;
+    const nlohmann::json dropped = rows_of(object, painted_modifiers_dropped_by_split(object));
+    std::vector<AuxVolumeSource> aux;
+    for (std::size_t i = 0; i < object.volumes.size(); ++i)
+        if (!object.volumes[i]->is_model_part())
+            aux.push_back({int(i), object.volumes[i]->name, volume_type_name(object.volumes[i]->type())});
     const std::size_t before    = model.objects.size();
     // Prompts::Ask: the floating-pieces question is answered by the guard (keep_height), and asked_prompt tells
     // the answer whether it came up.
@@ -799,6 +832,7 @@ nlohmann::json split_to_objects(Plater& plater, int object_id, ModelObject& obje
                                      {"object_name", name},
                                      {"new_object_ids", ids},
                                      {"new_objects", objects_from(model, first)},
+                                     {"carried_volumes", carried_volumes_json(aux, model, first)},
                                      {"dropped_volumes", dropped}};
     if (object_id < int(first))
         answer["object_ids_shifted"] = "object " + std::to_string(object_id) + " is gone and every object after it moved down by one; the "
@@ -1487,8 +1521,11 @@ void Slic3r::GUI::OrcaMCPServer::register_part_tools()
         ToolCategory::Models,
         "Split an object into objects or parts",
         "Split an object as the object list's Split does. to: \"objects\" makes one object per solid part of a multi-part "
-        "object, or per shell of a one-part object; its modifiers, negative volumes and support volumes are not carried "
-        "(dropped_volumes lists them), and each piece keeps its place. When a piece would float and the object drops to the "
+        "object, or per shell of a one-part object (a one-part object splits too when it holds modifiers, negative volumes "
+        "or support volumes); every piece gets the negative parts, modifiers, support blockers and enforcers its box overlaps "
+        "(one that overlaps none goes to the first piece), and a painted modifier goes to the pieces of its part that hold "
+        "its paint (carried_volumes lists each volume's copies by new object; a painted modifier no piece holds is dropped "
+        "and named in dropped_volumes). Each piece keeps its place. When a piece would float and the object drops to the "
         "bed, keep_height (default true) keeps each piece at its height, false drops them onto the bed. The pieces are the "
         "last objects afterwards and every object after the split one moves down by one. to: \"parts\" splits one volume "
         "into one part per shell (name it with volume_id in a multi-part object); the pieces are named <name>_1, _2, ..., "

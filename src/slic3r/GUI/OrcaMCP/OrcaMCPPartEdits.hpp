@@ -107,13 +107,16 @@ std::string cut_refusal(int object_id, const std::vector<int>& siblings, const s
 
 enum class SplitTarget { objects, parts };
 
-// Whether a split to objects makes more than one object: one per model part of a multi-part object,
-// one per shell of a one-part object (ModelObject::split).
+// Whether a split to objects makes more than one object: one per model part with a mesh of a
+// multi-part object, one per shell of a one-part object -- whatever else the object holds, since
+// only model parts count (ModelObject::split).
 bool splits_to_several_objects(const ModelObject& object);
 
-// The volumes a split to objects leaves behind: everything but model parts -- modifiers, negative
-// volumes, support blockers and enforcers (ModelObject::split splits model parts only).
-std::vector<int> volumes_dropped_by_split_to_objects(const ModelObject& object);
+// The painted modifiers a split to objects would leave on no piece: ModelObject::split gives a
+// painted modifier only to the pieces of its host part whose mesh holds some of its paint, and
+// copies it nowhere when none does. Every other non-part volume goes to a piece -- each one its box
+// overlaps, or the first when it overlaps none -- so only painted modifiers can be dropped.
+std::vector<int> painted_modifiers_dropped_by_split(const ModelObject& object);
 
 // The volume a split to parts splits: `volume_id`, or the only volume of a one-volume object.
 // Nothing when a multi-volume object names none.
