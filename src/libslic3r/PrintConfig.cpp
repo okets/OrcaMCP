@@ -13459,7 +13459,7 @@ CLIMiscConfigDef::CLIMiscConfigDef()
 
     def = this->add("mcp_port", coInt);
     def->label = L("MCP server port");
-    def->tooltip = L("Start the MCP server for this run on this port, as --mcp does. 0 takes the port from the preference, or 13619.");
+    def->tooltip = L("Start the MCP server for this run on this port, as --mcp does. 0 takes the port from the preference, or 13628.");
     def->cli_params = "port";
     def->min = 0;
     def->max = 65535;

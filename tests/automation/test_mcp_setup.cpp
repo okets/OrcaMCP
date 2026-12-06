@@ -11,7 +11,7 @@ using nlohmann::json;
 
 namespace {
 
-const std::string kUrl   = "http://127.0.0.1:13619/mcp";
+const std::string kUrl   = "http://127.0.0.1:13628/mcp";
 const std::string kToken = "t0ken";
 // Backslashes, a space and a quote, which each format has to escape or keep.
 const std::string kExe = R"(C:\Program Files\Orca's\orca-slicer.exe)";
@@ -23,9 +23,9 @@ std::string setup(Agent agent, Transport transport) { return agent_setup(agent, 
 TEST_CASE("an HTTP setup holds the server's address and token", "[Mcp]")
 {
     CHECK(setup(Agent::ClaudeCode, Transport::Http) ==
-          R"(claude mcp add --transport http --scope user orcaslicer http://127.0.0.1:13619/mcp --header "Authorization: Bearer t0ken")");
+          R"(claude mcp add --transport http --scope user orcaslicer http://127.0.0.1:13628/mcp --header "Authorization: Bearer t0ken")");
     CHECK(setup(Agent::Codex, Transport::Http) == "[mcp_servers.orcaslicer]\n"
-                                                  "url = \"http://127.0.0.1:13619/mcp\"\n"
+                                                  "url = \"http://127.0.0.1:13628/mcp\"\n"
                                                   "http_headers = { \"Authorization\" = \"Bearer t0ken\" }\n");
     CHECK(json::parse(setup(Agent::OpenCode, Transport::Http)) ==
           json{{"mcp", {{"orcaslicer", {{"type", "remote"}, {"url", kUrl}, {"headers", {{"Authorization", "Bearer t0ken"}}}}}}}});
@@ -35,7 +35,7 @@ TEST_CASE("an HTTP setup holds the server's address and token", "[Mcp]")
                                                             "      config:\n"
                                                             "        serverName: orcaslicer\n"
                                                             "        transport: streamable-http\n"
-                                                            "        url: 'http://127.0.0.1:13619/mcp'\n"
+                                                            "        url: 'http://127.0.0.1:13628/mcp'\n"
                                                             "        headers:\n"
                                                             "          Authorization: 'Bearer t0ken'\n");
     CHECK(json::parse(setup(Agent::OtherApps, Transport::Http)) ==

@@ -1495,12 +1495,12 @@ TEST_CASE("the endpoint's port is the option's, then the setting's, then the def
 {
     CHECK(endpoint_port(13700, "13800") == 13700);
     CHECK(endpoint_port(0, "13800") == 13800);
-    CHECK(endpoint_port(0, "") == 13619);
-    CHECK(endpoint_port(0, "abc") == 13619);
-    CHECK(endpoint_port(0, "0") == 13619);
-    CHECK(endpoint_port(0, "70000") == 13619);
+    CHECK(endpoint_port(0, "") == 13628);
+    CHECK(endpoint_port(0, "abc") == 13628);
+    CHECK(endpoint_port(0, "0") == 13628);
+    CHECK(endpoint_port(0, "70000") == 13628);
     // An option out of range gives the default, not the setting.
-    CHECK(endpoint_port(70000, "13800") == 13619);
+    CHECK(endpoint_port(70000, "13800") == 13628);
 }
 
 namespace {

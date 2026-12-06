@@ -42,7 +42,7 @@ import time
 import urllib.error
 import urllib.request
 
-DEFAULT_PORT = 13619
+DEFAULT_PORT = 13628
 SESSION_FILE = os.environ.get("ORCA_MCP_SESSION", os.path.expanduser("~/.cache/orca-mcp/session.json"))
 PROTOCOL = "2025-11-25"
 

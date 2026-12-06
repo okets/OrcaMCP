@@ -5,7 +5,7 @@
 namespace Slic3r { namespace GUI { namespace Mcp {
 
 // Default port of the MCP endpoint; 13618 is the OAuth callback server.
-inline constexpr int kDefaultPort = 13619;
+inline constexpr int kDefaultPort = 13628; // Orca: 13618-13627 are OrcaMCP's own server's ports (OrcaMCPPortChoice)
 
 // The app config key of the unrestricted Python scripts setting: one switch, off unless true. While it is on,
 // or the command line's --unrestricted-scripts is, the scripts a person runs (the Run Script panel, --run) and

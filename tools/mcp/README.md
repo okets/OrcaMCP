@@ -88,7 +88,7 @@ import os, sys
 sys.path.insert(0, "tools/mcp")
 from orca_mcp import OrcaMcp, McpError
 
-orca = OrcaMcp(port=13619, token=os.environ["ORCA_MCP_TOKEN"])
+orca = OrcaMcp(port=13628, token=os.environ["ORCA_MCP_TOKEN"])
 orca.call("project_import", paths=["/abs/path/part.stl"])
 result = orca.await_job(orca.call("plate_slice"))    # follows a job envelope to the end
 orca.call("app_wait", **{"for": "idle"})             # "for" is a Python keyword
