@@ -133,9 +133,11 @@ nlohmann::json delete_filament_slot(DeleteSlotRequest request)
     if (request.merge_into) {
         if (request.breaks_mix && request.allow_breaking_mix)
             guard.answer_prompt(MCP_PROMPT_MERGE_INTO_MIX, wxID_OK, "allow_breaking_mix was true");
-        sidebar.change_filament(size_t(request.slot - 1), size_t(*request.merge_into - 1));
+        // confirm_tool_shift false: a delete that would shift later slots' tool numbers deletes nothing until the
+        // tool takes allow_tool_shift (sync 2026-12-06 follow-up), never a silent yes.
+        sidebar.change_filament(size_t(request.slot - 1), size_t(*request.merge_into - 1), /*confirm_tool_shift=*/false);
     } else
-        sidebar.delete_filament(size_t(request.slot - 1), -1);
+        sidebar.delete_filament(size_t(request.slot - 1), -1, /*confirm_tool_shift=*/false);
     if (filament_slots_state().slots() != before.slots() - 1)
         return guard.report(error_response("The app did not delete slot " + std::to_string(request.slot) + "."));
     after_slot_count_change();

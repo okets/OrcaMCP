@@ -234,7 +234,7 @@ nlohmann::json export_stl_on_main_thread(const MeshExportRequest& request)
         std::optional<ScopedObjectSelection> selected;
         if (plan.selection_only)
             selected.emplace(*plater, plan.object_ids);
-        plater->export_stl(/*extended=*/false, plan.selection_only, plan.one_file_per_object, plan.drc ? FT_DRC : FT_STL, &written);
+        written = plater->export_stl(/*extended=*/false, plan.selection_only, plan.one_file_per_object, plan.drc ? FT_DRC : FT_STL);
     }
     nlohmann::json answer = written.empty() ? error_response("The app wrote no file; error_messages or active_warnings say why when it did") :
                                               nlohmann::json{{"status", "success"}};

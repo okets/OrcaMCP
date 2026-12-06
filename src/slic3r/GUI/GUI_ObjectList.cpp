@@ -10,6 +10,7 @@
 #include "Shortcuts.hpp"
 #include "I18N.hpp"
 #include "Plater.hpp"
+#include "../Utils/FixModelByCgal.hpp" // Orca: the Repair in capture, plan and apply steps
 #include "BitmapComboBox.hpp"
 #include "MainFrame.hpp"
 #include "slic3r/Utils/UndoRedo.hpp"

@@ -782,7 +782,9 @@ nlohmann::json split_to_objects(Plater& plater, int object_id, ModelObject& obje
     const std::string name      = object.name;
     const nlohmann::json dropped = rows_of(object, volumes_dropped_by_split_to_objects(object));
     const std::size_t before    = model.objects.size();
-    plater.split_object(object_id);
+    // Prompts::Ask: the floating-pieces question is answered by the guard (keep_height), and asked_prompt tells
+    // the answer whether it came up.
+    plater.split_object(object_id, Ops::Prompts::Ask);
     if (model.objects.size() < before)
         return guard.fail_on_errors(error_response("Object " + std::to_string(object_id) + " was removed but no piece was added"));
     if (model.objects.size() == before && model.objects[std::size_t(object_id)] == &object)
@@ -1091,7 +1093,7 @@ nlohmann::json add_volume_on_main_thread(const nlohmann::json& params)
     if (has_shape)
         // Not interactive: the given size, else the primitive's built-in default, never the size dialog,
         // which MCP's suppression would answer Cancel, adding nothing.
-        list->load_generic_subobject(menu_shape, *type, /*interactive=*/false, size_values.empty() ? nullptr : &size_values);
+        list->load_generic_subobject(menu_shape, *type, Ops::Prompts::Skip, size_values);
     else
         list->load_subobject(*type);
     const std::vector<int> added = volumes_not_in(*object, before);
@@ -1145,7 +1147,7 @@ nlohmann::json add_primitive_object_on_main_thread(const nlohmann::json& params)
     McpDialogSuppressionGuard guard;
     const std::size_t         count_before = plater->model().objects.size();
     // Not interactive: the given size, else the built-in default, never the size dialog.
-    wxGetApp().obj_list()->load_shape_object(menu_shape, /*interactive=*/false, size_values.empty() ? nullptr : &size_values);
+    wxGetApp().obj_list()->load_shape_object(menu_shape, Ops::Prompts::Skip, size_values);
     const Model& model = plater->model();
     if (model.objects.size() <= count_before)
         return with_closed_tool(guard.fail_on_errors(error_response("No object was added")), closed_tool);
