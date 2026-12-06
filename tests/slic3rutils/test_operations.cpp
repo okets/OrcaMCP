@@ -880,7 +880,9 @@ TEST_CASE("a repair closes a mesh's hole, and a progress that says stop cancels 
     CHECK(mesh_errors(*cancelled).open_edges == 3);
 }
 
-TEST_CASE("a repair cancelled after an object's first part was repaired lists that object as changed and cancelled", "[Operations]")
+// Orca: a cancelled repair applies nothing (carried fix AI: the Repair plans on copies and applies only a finished
+// plan), where upstream keeps the parts repaired before the cancel.
+TEST_CASE("a repair cancelled after an object's first part was planned changes nothing", "[Operations]")
 {
     Slic3r::Model        model;
     Slic3r::ModelObject* object = add_cube_mesh(model, "two parts", true);
@@ -900,14 +902,10 @@ TEST_CASE("a repair cancelled after an object's first part was repaired lists th
     const FixedModels fixed = repair_models(model, {{0, -1}, {1, -1}}, first_only, false,
                                             [&updated](int object, int part) { updated.emplace_back(object, part); });
     CHECK(fixed.cancelled);
-    REQUIRE(fixed.models.size() == 1);
-    CHECK(fixed.models[0].object == 0);
-    CHECK(fixed.models[0].changed);
-    CHECK(fixed.models[0].cancelled);
-    CHECK(fixed.models[0].before.open_edges == open_before);
-    // The first part's hole is closed; the object it stopped in is given to the scene, and the next object is as it was.
-    CHECK(fixed.models[0].after.open_edges < open_before);
-    CHECK(updated == std::vector<std::pair<int, int>>{{0, -1}});
+    CHECK(fixed.models.empty());
+    CHECK(updated.empty());
+    // Neither object changed: the first part's planned repair was not applied, and the next object was not reached.
+    CHECK(mesh_errors(*model.objects[0]).open_edges == open_before);
     CHECK(mesh_errors(*model.objects[1]).open_edges == 3);
 }
 

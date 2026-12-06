@@ -2,6 +2,7 @@
 
 #include <fstream>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -122,9 +123,11 @@ TEST_CASE("Reload from disk finds a part's file where it was loaded from, else b
     const std::string beside = moved.file("beside.stl"); // not there any more, but beside the object's file
 
     const ReloadSources sources = reload_sources(model, {{0, 0}, {0, 1}, {0, 2}});
+    // The paths come sorted (upstream's Ops::reload_sources), not in the parts' order.
     REQUIRE(sources.input_paths.size() == 2);
-    CHECK(sources.input_paths[0] == here.path / "found.stl");
-    CHECK(sources.input_paths[1] == fs::path(beside));
+    const std::set<fs::path> paths(sources.input_paths.begin(), sources.input_paths.end());
+    CHECK(paths.count(here.path / "found.stl") == 1);
+    CHECK(paths.count(fs::path(beside)) == 1);
     REQUIRE(sources.missing.size() == 1);
     CHECK(sources.missing[0].filename() == "gone.stl");
 }

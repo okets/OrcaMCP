@@ -1048,8 +1048,8 @@ FixedModels repair_models(Model& model, const std::vector<std::pair<int, int>>& 
         };
         const auto painted_before = painted();
         const auto report         = [&progress, k](int percent, const std::string& what) { return progress(k, percent, what); };
-        // A cancel ends the repair. The parts repaired before it keep their new mesh, so a model whose mesh changed before
-        // the cancel goes to `changed` and is listed as any other.
+        // A cancel ends the repair. Orca: a cancelled repair applies nothing (fix_model_with_cgal plans on copies and applies
+        // only a finished plan), so `changed` stays false and the model is not listed.
         fixed.cancelled = !fix_model_with_cgal(object, part, report, fixed.failed, keep_painting, &fixed.changed);
         if (fixed.changed) {
             fixed.painting_removed = painted() < painted_before;
