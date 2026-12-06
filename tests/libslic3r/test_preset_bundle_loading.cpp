@@ -7492,12 +7492,6 @@ TEST_CASE("A filament a mixed filament lists is one whose delete breaks the mix"
     bundle.project_config.option<ConfigOptionBools>("filament_is_mixed", true)->values           = {false, false, false, true};
     bundle.project_config.option<ConfigOptionStrings>("filament_mixed_components", true)->values = {"", "", "", "1,3"};
 
-    CHECK(bundle.merge_breaks_mixed_filament(0, 3));
-    CHECK(bundle.merge_breaks_mixed_filament(2, 3));
-    CHECK_FALSE(bundle.merge_breaks_mixed_filament(1, 3)); // not a component
-    CHECK_FALSE(bundle.merge_breaks_mixed_filament(3, 0)); // a mixed filament merged away breaks nothing
-    CHECK_FALSE(bundle.merge_breaks_mixed_filament(0, 1)); // into a physical one
-
     CHECK(bundle.mixed_filaments_using(0) == std::vector<size_t>{3});
     CHECK(bundle.mixed_filaments_using(1).empty());
     CHECK(bundle.mixed_filaments_using(3).empty()); // a mixed filament is no component

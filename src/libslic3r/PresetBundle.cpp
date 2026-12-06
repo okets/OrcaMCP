@@ -4545,12 +4545,6 @@ std::vector<size_t> PresetBundle::mixed_filaments_using(size_t physical_id) cons
     return mixes;
 }
 
-bool PresetBundle::merge_breaks_mixed_filament(size_t from_id, size_t to_id) const
-{
-    const std::vector<size_t> mixes = mixed_filaments_using(from_id);
-    return std::find(mixes.begin(), mixes.end(), to_id) != mixes.end();
-}
-
 bool PresetBundle::is_mixed_filament(size_t idx) const
 {
     auto *opt = project_config.option<ConfigOptionBools>("filament_is_mixed");

@@ -116,7 +116,7 @@ nlohmann::json delete_filament_slot(DeleteSlotRequest request)
         const std::vector<size_t> mixes = bundle.mixed_filaments_using(from);
         if (!mixes.empty()) {
             size_t mix = mixes.front();
-            if (request.merge_into && *request.merge_into >= 1 && bundle.merge_breaks_mixed_filament(from, size_t(*request.merge_into - 1)))
+            if (request.merge_into && *request.merge_into >= 1 && wxGetApp().sidebar().merge_removes_component(from, size_t(*request.merge_into - 1)))
                 mix = size_t(*request.merge_into - 1);
             request.breaks_mix = int(mix + 1);
             if (const auto* components = bundle.project_config.option<ConfigOptionStrings>("filament_mixed_components"))

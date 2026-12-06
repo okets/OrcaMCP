@@ -1794,13 +1794,13 @@ also renumbers `model.materials`, which ours does not. On a 0, upstream dropped 
 Item AP is a hook: a physical slot's "Merge with" warns when the target is a mixed filament that lists the slot as a
 component. Upstream resolves the menu's -2 itself since d64e10f4dd (`Sidebar::merge_removes_component`), which ours
 takes. Its `wxMessageBox` is native, so under MCP suppression ours answers it at its call site
-(`MCP_PROMPT_MERGE_INTO_MIX`): Cancel unless `delete_filament_slot` chose OK. MCP's own refusal asks
-`PresetBundle::merge_breaks_mixed_filament`, the same test. On a non-zero, upstream answers the box itself: compare.
+(`MCP_PROMPT_MERGE_INTO_MIX`): Cancel unless `delete_filament_slot` chose OK. MCP's own refusal asks upstream's
+`merge_removes_component` too. On a non-zero, upstream answers the box itself: compare.
 
 Item AQ: a filament slot's number is also what the print preset's support, support interface, wipe
 tower and per-feature filaments (`outer_wall_filament_id` and the rest) hold. Deleting a slot,
-`Plater::on_filaments_delete` renumbered the support two in the plater's own copy of the config
-(`p->config`) only, while the slicer reads the print preset (`PresetBundle::full_config`): a setting
+`Plater::on_filaments_delete` renumbers the support two and the brim filament in the plater's own copy of
+the config (`p->config`) only, while the slicer reads the print preset (`PresetBundle::full_config`): a setting
 that named the deleted slot went on naming the next filament, a later one the one after it, and one
 that now fell on a mixed slot was reset to the default (`ConfigManipulation`'s check). Ours renumbers
 every filament number setting there and in the print preset (`Plater::renumber_filament_settings`, 0 for
@@ -1827,7 +1827,8 @@ Item AT: a physical slot added while the project has mixed slots goes in before 
 mixed slot moves up one. Upstream shifts objects', volumes', layer ranges' and feature filaments and refreshes the range
 rows since 821b602c4d, but a tool change in the layer list still names the old number, now another filament. Ours
 shifts them all once (`renumber_filaments_after_insert`, `Plater::renumber_filament_settings`, over `FilamentRenumbering`,
-tested without the app; upstream's own pass taken out, item AO). On "no", take upstream's and re-run
+tested without the app; upstream's own pass taken out, item AO; the model's materials too,
+`renumber_model_materials`). The range rows are upstream's refresh. On "no", take upstream's and re-run
 `slic3rutils_tests "[FilamentSlots]"`.
 
 Item AU: a slot's Merge with moves what used the slot to the target: upstream moves objects', volumes' and
