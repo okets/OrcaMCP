@@ -2053,10 +2053,14 @@
     },
     {
       "category": "Transforms",
-      "description": "Move object by offset (relative) or to position (relative=false). X/Y/Z are plate millimetres along the plate's own axes -- the same frame get_object_info and this tool's own \"position\" report, and independent of how the object is rotated. Moving an object into another plate's area re-homes it onto that plate, and the response carries rotate_object's placement fields. Every instance of the object moves by the same amount, so a multi-instance object keeps its arrangement. With volume_id, that volume (a part or modifier) moves within the object instead, in plate mm on instance 0, its box's centre as \"position\"; then, as the GUI does after a part moves, a floating object drops onto the bed (dropped_to_bed_mm). A one-volume object has no part to move on its own, and a cut object's solid parts wait for invalidate_cut_info.",
+      "description": "Move object by offset (relative) or to position (relative=false). X/Y/Z are plate millimetres along the plate's own axes -- the same frame get_object_info and this tool's own \"position\" report, and independent of how the object is rotated. Moving an object into another plate's area re-homes it onto that plate, and the response carries rotate_object's placement fields. Every instance of the object moves by the same amount, so a multi-instance object keeps its arrangement. With volume_id, that volume (a part or modifier) moves within the object instead, in plate mm on instance 0, its box's centre as \"position\"; then, as the GUI does after a part moves, a floating object drops onto the bed (dropped_to_bed_mm). A one-volume object has no part to move on its own, and a cut object's solid parts wait for invalidate_cut_info. center_on_plate: true moves the box's centre (the object's, every instance together, or volume_id's) to the centre of the plate the object's first instance stands on, or the current plate when it stands on none, in X and Y only, as the move gizmo's Center button does; no x, y, z or relative with it. The answer names centered_on_plate.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "center_on_plate": {
+            "description": "Centre the box on its plate in X and Y (the move gizmo's Center button) instead of x / y / z",
+            "type": "boolean"
+          },
           "include_preview": {
             "description": "Return turntable preview path",
             "type": "boolean"

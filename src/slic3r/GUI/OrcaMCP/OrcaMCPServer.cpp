@@ -4640,7 +4640,10 @@ void OrcaMCPServer::register_builtin_tools()
         "object keeps its arrangement. With volume_id, that volume (a part or modifier) moves within the "
         "object instead, in plate mm on instance 0, its box's centre as \"position\"; then, as the GUI does "
         "after a part moves, a floating object drops onto the bed (dropped_to_bed_mm). A one-volume "
-        "object has no part to move on its own, and a cut object's solid parts wait for invalidate_cut_info.",
+        "object has no part to move on its own, and a cut object's solid parts wait for invalidate_cut_info. "
+        "center_on_plate: true moves the box's centre (the object's, every instance together, or volume_id's) to the "
+        "centre of the plate the object's first instance stands on, or the current plate when it stands on none, in X and "
+        "Y only, as the move gizmo's Center button does; no x, y, z or relative with it. The answer names centered_on_plate.",
         {
             {"type", "object"},
             {"properties", {
@@ -4670,6 +4673,10 @@ void OrcaMCPServer::register_builtin_tools()
                     {"minimum", 0},
                     {"description", "Move this volume (as get_object_info lists them) within the object instead of the whole object"}
                 }},
+                {"center_on_plate", {
+                    {"type", "boolean"},
+                    {"description", "Centre the box on its plate in X and Y (the move gizmo's Center button) instead of x / y / z"}
+                }},
                 {"include_preview", {
                     {"type", "boolean"},
                     {"description", "Return turntable preview path"}
@@ -4685,11 +4692,49 @@ void OrcaMCPServer::register_builtin_tools()
             }},
             {"required", {"object_id"}}
         },
-        [](const nlohmann::json& params) -> nlohmann::json {
+        [](const nlohmann::json& request) -> nlohmann::json {
+            nlohmann::json params = request;
+            // center_on_plate is the absolute move that puts the box's centre on its plate's centre (Selection::center),
+            // in X and Y: worked out here, then made by the same move as an x / y call.
+            std::optional<int> centered_on_plate;
+            std::string        center_error;
+            const std::optional<bool> center = OrcaMCP::read_flag(params, "center_on_plate", center_error);
+            if (!center_error.empty())
+                return error_response(center_error);
+            params.erase("center_on_plate");
+            if (center.value_or(false)) {
+                if (const auto refusal = OrcaMCP::center_on_plate_refusal(params))
+                    return error_response(*refusal);
+                if (!params.contains("object_id") || !params["object_id"].is_number_integer())
+                    return error_response("object_id must be an integer");
+                const int object_id = params["object_id"];
+                const nlohmann::json plate = run_on_main_thread([object_id]() -> nlohmann::json {
+                    Model& model = wxGetApp().plater()->model();
+                    if (object_id < 0 || object_id >= int(model.objects.size()))
+                        return error_response("Invalid object_id: " + std::to_string(object_id));
+                    PartPlateList& plates = wxGetApp().plater()->get_partplate_list();
+                    int            index  = plates.find_instance(object_id, 0);
+                    if (index < 0)
+                        index = plates.get_curr_plate_index();
+                    const Vec3d centre = plates.get_plate(index)->get_center_origin();
+                    return {{"status", "success"}, {"plate_index", index}, {"x", centre.x()}, {"y", centre.y()}};
+                });
+                if (plate.value("status", "") != "success")
+                    return plate;
+                params["x"]        = plate["x"];
+                params["y"]        = plate["y"];
+                params["relative"] = false;
+                centered_on_plate  = plate["plate_index"].get<int>();
+            }
+            const auto with_center = [&centered_on_plate](nlohmann::json answer) {
+                if (centered_on_plate && answer.value("status", "") == "success")
+                    answer["centered_on_plate"] = *centered_on_plate;
+                return answer;
+            };
             // Routed on the value given: a volume_id given as null or anything but a volume index is refused,
             // never read as the whole object.
             if (std::string volume_error; OrcaMCP::read_volume_id(params, volume_error) || !volume_error.empty())
-                return volume_error.empty() ? OrcaMCP::transform_volume(params, OrcaMCP::VolumeTransformKind::move) : error_response(volume_error);
+                return volume_error.empty() ? with_center(OrcaMCP::transform_volume(params, OrcaMCP::VolumeTransformKind::move)) : error_response(volume_error);
             int object_id = params["object_id"];
             PlateAxes axes;
             if (const auto error = read_plate_axes(params, "", axes))
@@ -4703,7 +4748,7 @@ void OrcaMCPServer::register_builtin_tools()
             bool include_preview = params.value("include_preview", false);
             int preview_views = params.value("preview_views", 4);
             int preview_resolution = params.value("preview_resolution", 256);
-            return run_on_main_thread([object_id, x, y, z, has_x, has_y, has_z, relative,
+            return with_center(run_on_main_thread([object_id, x, y, z, has_x, has_y, has_z, relative,
                                        include_preview, preview_views, preview_resolution]() {
                 Plater* plater = wxGetApp().plater();
                 Model& model = plater->model();
@@ -4780,7 +4825,7 @@ void OrcaMCPServer::register_builtin_tools()
                 add_turntable_preview_if_requested(result, include_preview, preview_views, preview_resolution);
 
                 return result;
-            });
+            }));
         }
     });
 

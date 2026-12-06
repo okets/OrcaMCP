@@ -40,6 +40,11 @@ std::optional<int> read_volume_id(const nlohmann::json& params, std::string& err
 // `error` says so, rather than reading it as left out.
 std::optional<bool> read_flag(const nlohmann::json& params, const std::string& key, std::string& error);
 
+// Why move_object's center_on_plate cannot come with a position: it puts the box's centre on its plate's centre in X
+// and Y, as the move gizmo's Center button does, and keeps Z, so x, y, z and relative would ask for another move.
+// Nothing when none of them is given.
+std::optional<std::string> center_on_plate_refusal(const nlohmann::json& params);
+
 // A text argument `key`: nothing when left out; given null or as anything but text, `error` says so.
 std::optional<std::string> read_text(const nlohmann::json& params, const std::string& key, std::string& error);
 

@@ -1312,6 +1312,7 @@ Move an object to a new position.
 | `z` | number | No | Plate Z position/offset (mm), height above the bed |
 | `relative` | boolean | No | Relative move (default: true) |
 | `volume_id` | integer | No | Move this volume within the object instead of the whole object (see "A part's move, rotate, scale and mirror" below) |
+| `center_on_plate` | boolean | No | Centre the box (the object's, every instance together, or `volume_id`'s) on the plate the object's first instance stands on, or the current plate, in X and Y only, as the move gizmo's Center button does. Refused with `x`, `y`, `z` or `relative`. The answer adds `centered_on_plate` (the plate index) |
 | `include_preview` | boolean | No | Include preview |
 
 **Coordinate frame.** `x`, `y` and `z` are plate millimetres along the *plate's* axes — the same

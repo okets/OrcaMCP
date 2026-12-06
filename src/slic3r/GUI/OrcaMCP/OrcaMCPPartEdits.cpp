@@ -96,6 +96,15 @@ std::optional<std::string> edit_job_refusal(bool ui_job_running, const std::stri
     return std::nullopt;
 }
 
+std::optional<std::string> center_on_plate_refusal(const nlohmann::json& params)
+{
+    for (const char* key : {"x", "y", "z", "relative"})
+        if (params.contains(key))
+            return std::string("center_on_plate moves the box's centre to its plate's centre in X and Y and keeps Z, so it takes no ") +
+                   key + ": send center_on_plate alone, or x / y / z without it";
+    return std::nullopt;
+}
+
 std::optional<int> read_volume_id(const nlohmann::json& params, std::string& error)
 {
     if (!params.contains("volume_id"))

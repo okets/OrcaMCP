@@ -84,6 +84,17 @@ bool mentions(const std::optional<std::string>& message, const std::string& text
 
 // ---- Volumes ----
 
+TEST_CASE("move_object's center_on_plate takes no position", "[PartEdits][orcamcp]")
+{
+    CHECK(center_on_plate_refusal({{"object_id", 0}, {"center_on_plate", true}, {"volume_id", 1}}) == std::nullopt);
+    for (const char* key : {"x", "y", "z", "relative"}) {
+        INFO(key);
+        const auto refusal = center_on_plate_refusal({{"object_id", 0}, {"center_on_plate", true}, {key, 0}});
+        REQUIRE(refusal.has_value());
+        CHECK(refusal->find(std::string("takes no ") + key) != std::string::npos);
+    }
+}
+
 TEST_CASE("The part tools take the volume type names get_object_info reports", "[PartEdits][orcamcp]")
 {
     CHECK(volume_type_names() == std::vector<std::string>{"part", "negative_volume", "modifier", "support_blocker", "support_enforcer"});
