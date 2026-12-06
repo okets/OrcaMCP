@@ -161,6 +161,31 @@ FacetAssignment assign_connected(const TriangleMesh& mesh,
                                  double              angle_deg,
                                  int                 state);
 
+// ---- Planar fill ------------------------------------------------------------------------------
+
+// The gizmo's planar fill (GLGizmoPainterBase.hpp): the plane-offset slider runs 0 to 10 mm and
+// starts at 0; "Include connected faces" starts off.
+constexpr double kPlanarFillMinDistanceMm     = 0.0;
+constexpr double kPlanarFillMaxDistanceMm     = 10.0;
+constexpr double kDefaultPlanarFillDistanceMm = 0.0;
+constexpr bool   kDefaultPlanarConnectedOnly  = false;
+
+// Every facet whose normal matches `seed_facet`'s (the same ~0.8-degree test the gizmo uses) and
+// whose vertices all lie within `plane_distance_mm` (plate millimetres) of the seed facet's plane
+// -- TriangleSelector::coplanar_select_triangles (TriangleSelector.hpp:401), the same traversal the
+// GUI's planar-fill mode runs, read back per original facet. With `connected_only`, only the
+// parallel facets connected to the seed, the facets between them, and the parallel facets they
+// enclose. `state` is written to every facet the fill reached, -1 to every other.
+// `seed_point_local` is the mesh-local point the fill starts from (SurfacePick::point_local); it
+// need only lie on `seed_facet`. Out-of-range `seed_facet`, or an empty mesh, selects nothing.
+FacetAssignment planar_fill_assignment(const TriangleMesh& mesh,
+                                       const Transform3d&  to_plate,
+                                       const Vec3f&        seed_point_local,
+                                       int                 seed_facet,
+                                       double              plane_distance_mm,
+                                       bool                connected_only,
+                                       int                 state);
+
 // ---- What a view sees ------------------------------------------------------------------------
 
 // A view as paint_object's selection "visible" reads it, in plate axes. Under an orthographic view every facet is

@@ -227,9 +227,9 @@ std::optional<std::string> missing_selection_refusal(const PaintChannel& channel
         return std::nullopt;
     if (channel.mode == PaintMode::PaintedModifier)
         return std::string("Which faces should the painted modifier cover? Add a selection: box (with box), sphere (with sphere), "
-                           "connected (with a seed from pick_facet), visible (with a view), all, component or bands, and state "
-                           "painted. Or send depth_mm alone to change only its depth");
-    return std::string("selection is required: bands, box, sphere, all, visible, connected, component or state");
+                           "connected or planar (with a seed from pick_facet), visible (with a view), all, component or bands, "
+                           "and state painted. Or send depth_mm alone to change only its depth");
+    return std::string("selection is required: bands, box, sphere, all, visible, connected, planar, component or state");
 }
 
 std::optional<std::string> depth_argument_refusal(const PaintChannel& channel, const nlohmann::json& params)
@@ -245,10 +245,24 @@ std::optional<std::string> depth_argument_refusal(const PaintChannel& channel, c
 std::optional<std::string> stray_selection_argument_refusal(const nlohmann::json& params)
 {
     for (const char* key : {"box", "sphere", "bands", "filaments", "axis", "from", "to", "seed", "angle", "view", "component",
-                            "state", "filament", "match_state", "match_filament", "replace"})
+                            "state", "filament", "match_state", "match_filament", "replace", "plane_distance_mm", "connected_only"})
         if (params.contains(key))
             return std::string(key) + " belongs to a selection, and this call has none: add selection to paint (depth_mm may come "
                                       "with it), or leave " + key + " out to change only the depth";
+    return std::nullopt;
+}
+
+std::optional<std::string> seed_fill_argument_refusal(const std::string& selection, const nlohmann::json& params)
+{
+    if (selection != "connected" && params.contains("angle"))
+        return std::string("angle belongs to selection 'connected': it stops the fill at edges sharper than it. Use selection "
+                           "'connected' with a seed, or leave angle out");
+    if (selection != "planar")
+        for (const char* key : {"plane_distance_mm", "connected_only"})
+            if (params.contains(key))
+                return std::string(key) + " belongs to selection 'planar': it bounds the planar fill's distance from the seed "
+                       "facet's plane, or limits it to the faces connected to the seed. Use selection 'planar' with a seed, or "
+                       "leave " + key + " out";
     return std::nullopt;
 }
 

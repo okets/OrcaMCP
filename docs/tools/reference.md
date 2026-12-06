@@ -3829,7 +3829,7 @@ takes the panel's own "Leaving ..." undo step. The answer's `closed_toolbar_tool
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `object_id` | integer | Yes | Object index (0-based) |
-| `selection` | string | Yes (but see `depth_mm`) | `bands`, `box`, `sphere`, `all`, `visible`, `connected`, `component` or `state` |
+| `selection` | string | Yes (but see `depth_mm`) | `bands`, `box`, `sphere`, `all`, `visible`, `connected`, `planar`, `component` or `state` |
 | `mode` | string | No | `color` (default), `support`, `seam`, `fuzzy_skin`, `texture`, `painted_modifier` |
 | `depth_mm` | number | No | `painted_modifier` only: how far into the part the painted area reaches, 0 to 1000 mm (0 = through the part to its nearest unpainted surface). With a selection it is written under the paint's undo step; alone, with no selection, only the depth changes ("Change painted modifier depth") |
 | `texture_layer` | integer 0-7 | `texture` | The slot of the texture displacement layer whose paint this writes. The object must have a layer in that slot. Refused with any other mode |
@@ -3842,13 +3842,15 @@ takes the panel's own "Leaving ..." undo step. The answer's `closed_toolbar_tool
 | `from` / `to` | number | No | Even-split range; defaults to the painted volumes' own extent. Ignored when explicit `bands` are given |
 | `box` | object | `box` | `{min: [x,y,z], max: [x,y,z]}` in plate mm |
 | `sphere` | object | `sphere` | `{center: [x,y,z], radius: n}` in plate mm |
-| `seed` | object | `connected` | `{point: [x,y,z]}` in plate mm (snapped to the nearest surface), or `{volume_id, facet}` from `pick_facet` |
+| `seed` | object | `connected` / `planar` | `{point: [x,y,z]}` in plate mm (snapped to the nearest surface), or `{volume_id, facet}` from `pick_facet` |
 | `angle` | number | No | `connected` only: stop the fill at edges sharper than this many degrees. Default 30 — the gizmo's smart-fill default |
+| `plane_distance_mm` | number | No | `planar` only: how far (plate mm) a face's vertices may sit from the seed facet's plane and still be painted. 0 to 10, default 0 — the gizmo's plane offset |
+| `connected_only` | boolean | No | `planar` only: paint only the parallel faces connected to the seed, the faces between them and the parallel faces they enclose. Default false — the gizmo's "Include connected faces" |
 | `component` | integer | `component` | A shell id from `get_object_components`. Needs `volume_id` when the object has several parts |
-| `filament` | integer | `box`/`sphere`/`all`/`connected`/`component`/`state` + `color` | 1-based slot; `0` = unpainted |
+| `filament` | integer | `box`/`sphere`/`all`/`connected`/`planar`/`component`/`state` + `color` | 1-based slot; `0` = unpainted |
 | `match_filament` | integer | `state` + `color` | Repaint every facet now painted with this filament (`0` = the unpainted facets) |
 | `match_state` | string | `state`, non-color | Repaint every facet now in this state: `none`, `enforcer`, `blocker` (`fuzzy_skin` for `enforcer` in that mode, `painted` in `texture`) |
-| `state` | string | `box`/`sphere`/`all`/`visible`/`connected`/`component`/`state`, non-color | `none`, `enforcer`, `blocker`; in `fuzzy_skin` mode, `fuzzy_skin` is also accepted as a synonym for `enforcer` (there is no `blocker`); in `texture` mode `painted` (or `enforcer`) and `none` (there is no `blocker`) |
+| `state` | string | `box`/`sphere`/`all`/`visible`/`connected`/`planar`/`component`/`state`, non-color | `none`, `enforcer`, `blocker`; in `fuzzy_skin` mode, `fuzzy_skin` is also accepted as a synonym for `enforcer` (there is no `blocker`); in `texture` mode `painted` (or `enforcer`) and `none` (there is no `blocker`) |
 | `replace` | boolean | No | `true` (default) discards this mode's existing paint first. `selection: state` always keeps the rest; `replace: true` is refused there |
 
 **Notes:**
@@ -3863,7 +3865,7 @@ takes the panel's own "Leaving ..." undo step. The answer's `closed_toolbar_tool
   `painted_modifier`) applies its own settings: `volume_id` names the painted modifier (required; without it
   the answer lists the object's painted modifiers, or names the `add_volume` call that adds one), and its
   paint lies on its host part's surface, which it shares. States are `painted` (or `enforcer`) and `none`.
-  Every selection works; a `connected` seed `{volume_id, facet}` from `pick_facet` names the host, and is
+  Every selection works; a `connected` or `planar` seed `{volume_id, facet}` from `pick_facet` names the host, and is
   taken as the painted modifier's (the same facets). Before anything is read the modifier is brought onto
   its host's current mesh, as the app does before every slice (a host repaired or reloaded since). One undo
   step "Paint Object (painted_modifier)", the depth included when given. The answer adds `volume_id`,
@@ -3894,13 +3896,21 @@ takes the panel's own "Leaving ..." undo step. The answer's `closed_toolbar_tool
   an edge whose dihedral angle exceeds `angle`. It is how to paint a *feature* — a bag, a
   sleeve, a wheel — without knowing its coordinates. The response carries `seed` as
   resolved: `volume_id`, `facet`, `point`, `snap_distance_mm`, `angle`.
+- `planar` is the GUI's planar fill: every face parallel to the seed facet's (the same ~0.8°
+  test) whose vertices all lie within `plane_distance_mm` of its plane — so a seed on one
+  cube's top paints the top of every cube at the same height, connected or not. Only faces
+  facing the same way as the seed's are taken: sides and facing-away faces never.
+  `connected_only: true` limits it to the parallel faces connected to the seed, the faces
+  between them and the parallel faces they enclose. The response carries `seed` as resolved,
+  with `plane_distance_mm` and `connected_only` in place of `angle`. Refused outside `planar`,
+  naming the argument.
 - A `seed: {point: [...], volume_id: N}` ignores `volume_id`: a point seed always resolves
   to the nearest surface across every part in scope, and the response's `seed.volume_id`
   reports which part actually won. Pass `{volume_id, facet}` (from `pick_facet`) instead if
   you need to name the part explicitly.
 - `component` ids are per volume and deterministic for a given mesh (discovery order by
   lowest facet index).
-- **On a multi-part object, `connected` seeds exactly one part — the one the seed point or
+- **On a multi-part object, `connected` and `planar` seed exactly one part — the one the seed point or
   facet resolved to.** With `replace: true` (the default), every *other* part in scope has
   its existing paint for this mode cleared, the same behaviour `box` and `sphere` selections
   have always had. Because a seed inherently touches one part, this is the common case for
@@ -3945,6 +3955,13 @@ pick_facet    {"object_id": 0, "point": [129.5, 144, 68]}
 → {"volume_id": 0, "facet": 1180231, "point": [129.4, 141.9, 68.2], ...}
 paint_object  {"object_id": 0, "selection": "connected", "seed": {"point": [129.4, 141.9, 68.2]}, "filament": 16}
 ```
+The same seed with `planar` paints every face of the seeded part parallel to the seed facet's
+within `plane_distance_mm` of its plane — all the tops at that height, however many shells the
+part holds:
+```json
+paint_object  {"object_id": 0, "selection": "planar", "seed": {"point": [129.4, 141.9, 68.2]},
+               "plane_distance_mm": 0.2, "filament": 16}
+```
 
 **Example — 14 even bands along Y across mixed slots 5-18:**
 ```json
@@ -3979,9 +3996,10 @@ Here `modes` carries only the one mode this call painted — painting `color` pr
 about `support`, `seam` or `fuzzy_skin`, so the other three are left out rather than
 fabricated — but `modes.<mode>` reads the same way every other painting tool's does. For
 `selection: bands` only: `axis`, `axis_range`, and per-band `from`, `to`, `state`, `label`,
-`filament`, `facet_count`. `selection: connected` only: `seed` — the resolved
-`{volume_id, facet, point, snap_distance_mm, angle}` the fill actually started from, so a
-point seed's snap and the part it landed on are both visible without a second call.
+`filament`, `facet_count`. `selection: connected` / `planar` only: `seed` — the resolved
+`{volume_id, facet, point, snap_distance_mm}` the fill actually started from, with `angle` for
+`connected` and `plane_distance_mm` and `connected_only` for `planar`, so a point seed's snap and
+the part it landed on are both visible without a second call.
 `info_messages` also flags when a `bands` call left facets outside every band, the usual
 symptom of banding from too wide a range.
 

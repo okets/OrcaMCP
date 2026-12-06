@@ -363,7 +363,7 @@ TEST_CASE("paint_object without a selection is refused, except a painted modifie
 {
     const auto color = missing_selection_refusal(PaintChannel(PaintMode::Color), false, false);
     REQUIRE(color.has_value());
-    CHECK(mentions(*color, "bands, box, sphere, all, visible, connected, component or state"));
+    CHECK(mentions(*color, "bands, box, sphere, all, visible, connected, planar, component or state"));
     CHECK(missing_selection_refusal(PaintChannel(PaintMode::Support), false, true).has_value()); // depth belongs to one mode
     CHECK(missing_selection_refusal(PaintChannel(PaintMode::PaintedModifier), false, true) == std::nullopt);
     const auto neither = missing_selection_refusal(PaintChannel(PaintMode::PaintedModifier), false, false);
@@ -446,11 +446,29 @@ TEST_CASE("unpainted paint is summarised without a selector, exactly as the sele
 TEST_CASE("a depth-only call refuses a selection's arguments given without a selection", "[McpPaint][orcamcp]")
 {
     CHECK(stray_selection_argument_refusal({{"depth_mm", 2}}) == std::nullopt);
-    for (const char* key : {"box", "sphere", "seed", "view", "state", "replace"}) {
+    for (const char* key : {"box", "sphere", "seed", "view", "state", "replace", "plane_distance_mm", "connected_only"}) {
         const auto refusal = stray_selection_argument_refusal({{"depth_mm", 2}, {key, json::object()}});
         INFO(key);
         REQUIRE(refusal.has_value());
         CHECK(mentions(*refusal, std::string(key) + " belongs to a selection"));
+    }
+}
+
+TEST_CASE("a seed fill's arguments are refused with a selection that does not read them", "[McpPaint][orcamcp]")
+{
+    CHECK(seed_fill_argument_refusal("connected", {{"angle", 20}}) == std::nullopt);
+    CHECK(seed_fill_argument_refusal("planar", {{"plane_distance_mm", 1}, {"connected_only", true}}) == std::nullopt);
+    for (const char* selection : {"planar", "box", "all", "state"}) {
+        INFO(selection);
+        const auto refusal = seed_fill_argument_refusal(selection, {{"angle", 20}});
+        REQUIRE(refusal.has_value());
+        CHECK(mentions(*refusal, "angle belongs to selection 'connected'"));
+    }
+    for (const char* key : {"plane_distance_mm", "connected_only"}) {
+        INFO(key);
+        const auto refusal = seed_fill_argument_refusal("connected", {{key, 1}});
+        REQUIRE(refusal.has_value());
+        CHECK(mentions(*refusal, std::string(key) + " belongs to selection 'planar'"));
     }
 }
 

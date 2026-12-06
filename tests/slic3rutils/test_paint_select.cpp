@@ -450,6 +450,35 @@ Vec3f facet_centroid_local(const indexed_triangle_set& its, int facet)
     return (its.vertices[f[0]] + its.vertices[f[1]] + its.vertices[f[2]]) / 3.f;
 }
 
+// Two identical 10 mm cubes side by side, 10 mm apart: their tops are coplanar at z = 10, so a
+// planar fill seeded on one reaches the other's though no edge connects them. Cube B's facets are
+// 12..23, its top facets 14 and 15 -- its_make_cube puts the +Z face's two facets at 2 and 3.
+indexed_triangle_set twin_cubes()
+{
+    indexed_triangle_set a = Slic3r::its_make_cube(10.0, 10.0, 10.0);
+    indexed_triangle_set b = translated(Slic3r::its_make_cube(10.0, 10.0, 10.0), Vec3f(20.f, 0.f, 0.f));
+    Slic3r::its_merge(a, b);
+    return a;
+}
+
+// The same two cubes with the second only 6 mm tall: a step whose lower top sits 4 mm under the
+// first's plane, so the planar distance decides whether the fill reaches it.
+indexed_triangle_set step_cubes()
+{
+    indexed_triangle_set a = Slic3r::its_make_cube(10.0, 10.0, 10.0);
+    indexed_triangle_set b = translated(Slic3r::its_make_cube(10.0, 10.0, 6.0), Vec3f(20.f, 0.f, 0.f));
+    Slic3r::its_merge(a, b);
+    return a;
+}
+
+// Facets of twin_cubes / step_cubes: cube A's top, cube B's top.
+constexpr int kTopA0 = 2, kTopA1 = 3, kTopB0 = 14, kTopB1 = 15;
+
+int painted_count(const FacetAssignment& a, int state)
+{
+    return int(std::count(a.states.begin(), a.states.end(), state));
+}
+
 } // namespace
 
 TEST_CASE("assign_connected at the gizmo's default angle fills one face of a cube and stops at its edges",
@@ -504,6 +533,82 @@ TEST_CASE("assign_connected refuses a seed facet the mesh does not have", "[orca
     const TriangleMesh empty;
     const FacetAssignment none = assign_connected(empty, Transform3d::Identity(), 0, Vec3f::Zero(),
                                                   kDefaultSeedFillAngleDeg, 5);
+    CHECK(none.states.empty());
+    CHECK(none.unassigned == 0);
+}
+
+TEST_CASE("planar_fill_assignment paints the coplanar tops of two separate cubes", "[PaintSelect][orcamcp]")
+{
+    const TriangleMesh mesh(twin_cubes());
+    // Seed on a top facet of cube A: with no connected limit the fill takes cube B's top too --
+    // parallel, in the seed's plane, though no edge connects the two shells.
+    const FacetAssignment a = planar_fill_assignment(mesh, Transform3d::Identity(),
+                                                     facet_centroid_local(mesh.its, kTopA0), kTopA0,
+                                                     0.0, false, 4);
+    REQUIRE(a.states.size() == 24);
+    for (int facet : {kTopA0, kTopA1, kTopB0, kTopB1})
+        CHECK(a.states[facet] == 4);
+    CHECK(painted_count(a, 4) == 4);
+    CHECK(a.unassigned == 20);
+    // Only faces parallel to the seed's are ever painted: every painted facet's normal is +Z, so
+    // no side face and no bottom (its normal points away) is included even at the plane's distance.
+    for (std::size_t f = 0; f < a.states.size(); ++f)
+        if (a.states[f] == 4) {
+            const Vec3d n = facet_normal_plate(mesh.its, int(f), Transform3d::Identity());
+            CHECK(n.z() > 0.99);
+        }
+}
+
+TEST_CASE("planar_fill_assignment with connected_only paints only the seed cube's top", "[PaintSelect][orcamcp]")
+{
+    const TriangleMesh mesh(twin_cubes());
+    const FacetAssignment a = planar_fill_assignment(mesh, Transform3d::Identity(),
+                                                     facet_centroid_local(mesh.its, kTopA0), kTopA0,
+                                                     0.0, true, 4);
+    CHECK(a.states[kTopA0] == 4);
+    CHECK(a.states[kTopA1] == 4);
+    CHECK(a.states[kTopB0] == -1);
+    CHECK(a.states[kTopB1] == -1);
+    CHECK(painted_count(a, 4) == 2);
+    CHECK(a.unassigned == 22);
+}
+
+TEST_CASE("planar_fill_assignment reaches a step's lower top only within plane_distance_mm", "[PaintSelect][orcamcp]")
+{
+    // Cube B's top lies 4 mm under cube A's top plane. The gizmo adds 1e-3 mm to every distance,
+    // so a face exactly at the distance counts.
+    const TriangleMesh mesh(step_cubes());
+    const auto fill = [&](double distance, bool connected_only) {
+        return planar_fill_assignment(mesh, Transform3d::Identity(),
+                                      facet_centroid_local(mesh.its, kTopA0), kTopA0,
+                                      distance, connected_only, 7);
+    };
+    CHECK(painted_count(fill(0.0, false), 7) == 2);   // the seed's own plane: A's top only
+    CHECK(painted_count(fill(3.0, false), 7) == 2);   // stops short of the step
+    CHECK(painted_count(fill(4.0, false), 7) == 4);   // reaches it: B's top joins
+    CHECK(painted_count(fill(4.0, true), 7) == 2);    // connected_only keeps B's top out: no shared edge
+    // A wide distance reaches the bottoms too by position, but no bottom is parallel to the seed's
+    // top and no side is: the fill stays on the +Z faces.
+    const FacetAssignment wide = fill(10.0, false);
+    CHECK(painted_count(wide, 7) == 4);
+    for (std::size_t f = 0; f < wide.states.size(); ++f)
+        if (wide.states[f] == 7) {
+            const Vec3d n = facet_normal_plate(mesh.its, int(f), Transform3d::Identity());
+            CHECK(n.z() > 0.99);
+        }
+}
+
+TEST_CASE("planar_fill_assignment refuses a seed facet the mesh does not have", "[PaintSelect][orcamcp]")
+{
+    const TriangleMesh mesh(Slic3r::its_make_cube(10.0, 10.0, 10.0));
+    const FacetAssignment a = planar_fill_assignment(mesh, Transform3d::Identity(), Vec3f::Zero(), 12,
+                                                     0.0, false, 4);
+    CHECK(std::all_of(a.states.begin(), a.states.end(), [](int s) { return s == -1; }));
+    CHECK(a.unassigned == 12);
+
+    const TriangleMesh empty;
+    const FacetAssignment none = planar_fill_assignment(empty, Transform3d::Identity(), Vec3f::Zero(), 0,
+                                                        0.0, false, 4);
     CHECK(none.states.empty());
     CHECK(none.unassigned == 0);
 }

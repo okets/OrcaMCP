@@ -481,11 +481,16 @@ bool validate_color_slot(int slot, std::string& error)
     return error.empty();
 }
 
+// The seed-filling selections: the fill starts at one facet of one part -- the caller's facet, or
+// the one its plate point snapped onto. `connected` floods by edge angle, `planar` by the seed
+// facet's plane; both share the seed's reading, scoping and reporting.
+bool uses_seed(const std::string& selection) { return selection == "connected" || selection == "planar"; }
+
 // One parsed paint_object call.
 struct PaintRequest
 {
     PaintMode              mode      = PaintMode::Color;
-    // "bands" | "box" | "sphere" | "all" | "connected" | "component"
+    // "bands" | "box" | "sphere" | "all" | "connected" | "planar" | "component"
     std::string            selection;
     PaintAxis              axis      = PaintAxis::Z;
     std::vector<PaintBand> bands;                     // resolved, even split already expanded
@@ -493,15 +498,18 @@ struct PaintRequest
     double                 range_to   = 0.0;
     PaintBox               box;
     PaintSphere            sphere;
-    int                    state     = 0;             // box / sphere / all / connected / component
+    int                    state     = 0;             // box / sphere / all / visible / connected / planar / component
     bool                   replace   = true;
-    // selection == "connected". A point seed is resolved to a facet before the fill runs, so the
-    // fill itself always starts from (seed_volume_id, seed_facet).
+    // selection == "connected" / "planar". A point seed is resolved to a facet before the fill
+    // runs, so the fill itself always starts from (seed_volume_id, seed_facet).
     bool                   seed_by_point  = true;
     Slic3r::Vec3d          seed_point     = Slic3r::Vec3d::Zero();   // plate mm
     int                    seed_volume_id = -1;
     int                    seed_facet     = -1;
     double                 angle_deg      = kDefaultSeedFillAngleDeg;
+    // selection == "planar": the plane offset and the connected limit, at the gizmo's defaults.
+    double                 plane_distance_mm = kDefaultPlanarFillDistanceMm;
+    bool                   connected_only    = kDefaultPlanarConnectedOnly;
     // selection == "component"
     int                    component      = -1;
     // selection == "visible": the view, and every model part of the object (what can hide a facet)
@@ -551,7 +559,12 @@ bool parse_paint_request(const nlohmann::json& params,
 
     out.selection = params.value("selection", std::string());
     if (out.selection.empty()) {
-        error = "selection is required: bands, box, sphere, all, visible, connected, component or state";
+        error = "selection is required: bands, box, sphere, all, visible, connected, planar, component or state";
+        return false;
+    }
+
+    if (const auto refusal = seed_fill_argument_refusal(out.selection, params)) {
+        error = *refusal;
         return false;
     }
 
@@ -674,9 +687,9 @@ bool parse_paint_request(const nlohmann::json& params,
     if (out.selection == "all" || out.selection == "visible")
         return parse_single_state(params, mode, out.state, error);
 
-    if (out.selection == "connected") {
+    if (uses_seed(out.selection)) {
         if (!params.contains("seed") || !params["seed"].is_object()) {
-            error = "selection 'connected' needs seed: {point: [x,y,z]} in plate millimetres, or "
+            error = "selection '" + out.selection + "' needs seed: {point: [x,y,z]} in plate millimetres, or "
                     "seed: {volume_id, facet} from pick_facet";
             return false;
         }
@@ -705,11 +718,27 @@ bool parse_paint_request(const nlohmann::json& params,
             error = "seed needs either point or facet";
             return false;
         }
-        if (params.contains("angle")) {
-            if (!parse_number_field(params["angle"], "angle", out.angle_deg, error))
-                return false;
-            if (out.angle_deg <= 0.0 || out.angle_deg >= 180.0) {
-                error = "angle must be between 0 and 180 degrees (exclusive); the gizmo's default is 30";
+        if (out.selection == "connected") {
+            if (params.contains("angle")) {
+                if (!parse_number_field(params["angle"], "angle", out.angle_deg, error))
+                    return false;
+                if (out.angle_deg <= 0.0 || out.angle_deg >= 180.0) {
+                    error = "angle must be between 0 and 180 degrees (exclusive); the gizmo's default is 30";
+                    return false;
+                }
+            }
+        } else { // planar
+            if (params.contains("plane_distance_mm")) {
+                if (!parse_number_field(params["plane_distance_mm"], "plane_distance_mm", out.plane_distance_mm, error))
+                    return false;
+                if (out.plane_distance_mm < kPlanarFillMinDistanceMm || out.plane_distance_mm > kPlanarFillMaxDistanceMm) {
+                    error = "plane_distance_mm must be between 0 and 10 mm, the gizmo's plane-offset range; 0 = the "
+                            "seed facet's own plane";
+                    return false;
+                }
+            }
+            if (params.contains("connected_only") && !parse_boolean_param(params["connected_only"], out.connected_only)) {
+                error = "connected_only must be true or false";
                 return false;
             }
         }
@@ -732,7 +761,7 @@ bool parse_paint_request(const nlohmann::json& params,
     }
 
     error = "Unknown selection '" + out.selection +
-            "': expected bands, box, sphere, all, visible, connected, component or state";
+            "': expected bands, box, sphere, all, visible, connected, planar, component or state";
     return false;
 }
 
@@ -752,7 +781,7 @@ PaintTarget all_model_parts(const PaintTarget& target)
     return everything;
 }
 
-// selection "connected" with a facet seed: its part is one of the parts in scope and the facet is one of its facets,
+// A facet seed for connected or planar: its part is one of the parts in scope and the facet is one of its facets,
 // both known from the call alone, so a miss is refused before anything is done (a point seed always lands on a part).
 bool seed_in_scope(const PaintRequest& request, const PaintTarget& target, std::string& error)
 {
@@ -1109,6 +1138,8 @@ nlohmann::json paint_by_state(const nlohmann::json& params)
     if (params.contains("depth_mm"))
         return error_response("selection 'state' repaints by state and changes nothing else: send depth_mm in a call of its own "
                               "(mode painted_modifier, volume_id, depth_mm, no selection)");
+    if (const auto refusal = seed_fill_argument_refusal("state", params))
+        return error_response(*refusal);
     bool replace = false;
     if (params.contains("replace") && (!parse_boolean_param(params["replace"], replace) || replace))
         return error_response("selection 'state' repaints only the facets in that state and keeps the rest, so replace "
@@ -1137,7 +1168,7 @@ void OrcaMCPServer::register_paint_tools()
         "fuzzy_skin or texture. texture paints where one texture displacement layer applies "
         "(texture_layer: the layer's slot; state painted or none). painted_modifier paints where a painted modifier "
         "applies its own settings on its part (volume_id: the painted modifier, from add_volume type painted_modifier; "
-        "state painted or none; a connected seed from pick_facet on its part is taken as its own); depth_mm sets how far "
+        "state painted or none; a connected or planar seed from pick_facet on its part is taken as its own); depth_mm sets how far "
         "it reaches into the part, with a selection or alone (no selection: only the depth changes). "
         "selection selects where: bands along a "
         "plate axis (an even split across a "
@@ -1147,8 +1178,10 @@ void OrcaMCPServer::register_paint_tools()
         "(other instances and objects never do), and view direction current is the 3D view's camera, the default one "
         "before the canvas has been drawn. "
         "connected fills the surface region around a seed without crossing an edge sharper than "
-        "`angle` -- the way to paint a feature such as a bag or a sleeve; component paints one "
-        "shell by id; state repaints every facet now in one state (match_filament, or match_state "
+        "`angle` -- the way to paint a feature such as a bag or a sleeve; planar paints every face "
+        "parallel to the seed's facet within `plane_distance_mm` of its plane, or only those "
+        "connected to it with `connected_only`, as the painting tools' planar fill; component paints "
+        "one shell by id; state repaints every facet now in one state (match_filament, or match_state "
         "outside colour mode) with filament / state and leaves the rest, e.g. everything painted with "
         "filament 1 becomes filament 3 (remap_paint renumbers several at once). Very large meshes (millions of facets) take seconds to minutes; the work "
         "runs off the GUI thread, but the bridge's ORCAMCP_TIMEOUT (default 120 s) may still need "
@@ -1199,7 +1232,7 @@ void OrcaMCPServer::register_paint_tools()
                 }},
                 {"selection", {
                     {"type", "string"},
-                    {"enum", {"bands", "box", "sphere", "all", "visible", "connected", "component", "state"}},
+                    {"enum", {"bands", "box", "sphere", "all", "visible", "connected", "planar", "component", "state"}},
                     {"description", "Where to paint"}
                 }},
                 {"view", {
@@ -1218,13 +1251,27 @@ void OrcaMCPServer::register_paint_tools()
                 }},
                 {"seed", {
                     {"type", "object"},
-                    {"description", "selection=connected: {point: [x,y,z]} in plate mm (snapped to the "
+                    {"description", "selection=connected or planar: {point: [x,y,z]} in plate mm (snapped to the "
                                     "surface), or {volume_id, facet} from pick_facet"}
                 }},
                 {"angle", {
                     {"type", "number"},
                     {"description", "selection=connected: stop at edges sharper than this many degrees "
                                     "(default 30, the gizmo's smart-fill default)"}
+                }},
+                {"plane_distance_mm", {
+                    {"type", "number"},
+                    {"minimum", kPlanarFillMinDistanceMm},
+                    {"maximum", kPlanarFillMaxDistanceMm},
+                    {"description", "selection=planar: how far (plate mm) a face's vertices may sit from the seed "
+                                    "facet's plane and still be painted (default 0: that plane exactly; the gizmo's "
+                                    "plane-offset slider goes 0 to 10). Only faces parallel to the seed's are ever taken"}
+                }},
+                {"connected_only", {
+                    {"type", "boolean"},
+                    {"description", "selection=planar: paint only the parallel faces connected to the seed, the "
+                                    "faces between them and the parallel faces they enclose (default false: every "
+                                    "parallel face within plane_distance_mm, as the gizmo's 'Include connected faces')"}
                 }},
                 {"component", {
                     {"type", "integer"},
@@ -1287,7 +1334,7 @@ void OrcaMCPServer::register_paint_tools()
                 }},
                 {"filament", {
                     {"type", "integer"},
-                    {"description", "1-based filament slot for selection=box/sphere/all/connected/component/state "
+                    {"description", "1-based filament slot for selection=box/sphere/all/connected/planar/component/state "
                                     "(mode=color). "
                                     "0 means unpainted."}
                 }},
@@ -1308,7 +1355,7 @@ void OrcaMCPServer::register_paint_tools()
                     // enforcer state, so it has to be accepted here or the round-trip we built
                     // is blocked for a client that validates against this schema.
                     {"enum", {"none", "enforcer", "blocker", "fuzzy_skin", "painted"}},
-                    {"description", "State for selection=box/sphere/all/visible/connected/component/state when mode "
+                    {"description", "State for selection=box/sphere/all/visible/connected/planar/component/state when mode "
                                     "is not color. "
                                     "fuzzy_skin accepts none and enforcer (spelled either "
                                     "'enforcer' or 'fuzzy_skin'), never blocker; texture and painted_modifier accept none and painted."}
@@ -1374,9 +1421,9 @@ void OrcaMCPServer::register_paint_tools()
                     if (!parse_paint_request(params, mode, target, request, error))
                         return nlohmann::json{{"status", "error"}, {"message", error}};
                     // pick_facet names the host a ray hit; a painted modifier shares its mesh and facet numbers.
-                    if (request.selection == "connected" && !request.seed_by_point && mode == PaintMode::PaintedModifier)
+                    if (uses_seed(request.selection) && !request.seed_by_point && mode == PaintMode::PaintedModifier)
                         request.seed_volume_id = seed_volume_for_mode(*target.object, channel, target.volume_ids.front(), request.seed_volume_id);
-                    if (request.selection == "connected" && !request.seed_by_point && !seed_in_scope(request, target, error))
+                    if (uses_seed(request.selection) && !request.seed_by_point && !seed_in_scope(request, target, error))
                         return nlohmann::json{{"status", "error"}, {"message", error}};
                     if (request.selection == "visible" && !capture_visible_view(params, target, request, error))
                         return nlohmann::json{{"status", "error"}, {"message", error}};
@@ -1423,7 +1470,7 @@ void OrcaMCPServer::register_paint_tools()
             // facet branch exactly once.
             SurfacePick point_seed_pick;          // the pre-pass's own pick, kept for the report
             bool        point_seed_resolved = false;
-            if (request.selection == "connected" && request.seed_by_point && plan.volumes.size() > 1) {
+            if (uses_seed(request.selection) && request.seed_by_point && plan.volumes.size() > 1) {
                 const PaintPlanVolume* nearest = nullptr;
                 SurfacePick            nearest_pick;
                 for (const PaintPlanVolume& pv : plan.volumes) {
@@ -1449,7 +1496,7 @@ void OrcaMCPServer::register_paint_tools()
                 point_seed_resolved = true;
             }
 
-            std::string    seed_error;     // set by the connected/component branches on failure
+            std::string    seed_error;     // set by the seed-fill / component branches on failure
             nlohmann::json resolved_seed;  // reported back so the caller sees what was filled from
             for (std::size_t i = 0; i < plan.volumes.size(); ++i) {
                 const PaintPlanVolume& pv          = plan.volumes[i];
@@ -1471,7 +1518,7 @@ void OrcaMCPServer::register_paint_tools()
                         break;
                     }
                     assignments[i] = assign_component(ids, request.component, request.state);
-                } else if (request.selection == "connected") {
+                } else if (uses_seed(request.selection)) {
                     // The seed lives on exactly one volume; every other volume is left alone.
                     SurfacePick seed;
                     bool        seeds_here = false;
@@ -1507,16 +1554,22 @@ void OrcaMCPServer::register_paint_tools()
                         assignments[i] = FacetAssignment{std::vector<int>(facet_count, -1), {}, int(facet_count)};
                         continue;
                     }
-                    // point_local is a Vec3d; assign_connected takes the Vec3f TriangleSelector
-                    // works in, so the narrowing cast is the conversion, not a loss of meaning.
-                    assignments[i] = assign_connected(*pv.mesh, pv.to_plate, seed.facet,
-                                                      seed.point_local.cast<float>(), request.angle_deg,
-                                                      request.state);
+                    // point_local is a Vec3d; both fills take the Vec3f TriangleSelector works
+                    // in, so the narrowing cast is the conversion, not a loss of meaning.
+                    assignments[i] = request.selection == "planar"
+                        ? planar_fill_assignment(*pv.mesh, pv.to_plate, seed.point_local.cast<float>(), seed.facet,
+                                                 request.plane_distance_mm, request.connected_only, request.state)
+                        : assign_connected(*pv.mesh, pv.to_plate, seed.facet,
+                                           seed.point_local.cast<float>(), request.angle_deg, request.state);
                     resolved_seed = {{"volume_id", pv.volume_id},
                                      {"facet", seed.facet},
                                      {"point", {seed.point_plate.x(), seed.point_plate.y(), seed.point_plate.z()}},
-                                     {"snap_distance_mm", seed.distance},
-                                     {"angle", request.angle_deg}};
+                                     {"snap_distance_mm", seed.distance}};
+                    if (request.selection == "planar") {
+                        resolved_seed["plane_distance_mm"] = request.plane_distance_mm;
+                        resolved_seed["connected_only"]    = request.connected_only;
+                    } else
+                        resolved_seed["angle"] = request.angle_deg;
                 } else {
                     const std::vector<Slic3r::Vec3d> centroids = facet_centroids(pv.mesh->its, pv.to_plate);
                     if (request.selection == "bands")
@@ -1540,7 +1593,7 @@ void OrcaMCPServer::register_paint_tools()
             // mistake it is, with the ids that would have worked.
             // Only the facet form can miss: a point seed either resolved to a real volume_id in
             // the pre-pass above, or (single volume) has no id to get wrong.
-            if (request.selection == "connected" && !request.seed_by_point && resolved_seed.is_null()) {
+            if (uses_seed(request.selection) && !request.seed_by_point && resolved_seed.is_null()) {
                 std::string ids;
                 for (const PaintPlanVolume& pv : plan.volumes)
                     ids += (ids.empty() ? "" : ", ") + std::to_string(pv.volume_id);
@@ -1743,7 +1796,7 @@ void OrcaMCPServer::register_paint_tools()
                 // What the fill actually started from, after a point seed was snapped to the
                 // surface: an agent that passed a point can read back the facet it hit and how far
                 // the point was from the mesh, and reuse the facet for a follow-up call.
-                if (request.selection == "connected")
+                if (uses_seed(request.selection))
                     result["seed"] = resolved_seed;
 
                 std::vector<std::string> messages = paint_prerequisite_messages(*target.object, mode);

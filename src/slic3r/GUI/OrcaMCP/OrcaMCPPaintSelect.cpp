@@ -348,6 +348,38 @@ FacetAssignment assign_connected(const TriangleMesh& mesh,
     return out;
 }
 
+FacetAssignment planar_fill_assignment(const TriangleMesh& mesh,
+                                       const Transform3d&  to_plate,
+                                       const Vec3f&        seed_point_local,
+                                       int                 seed_facet,
+                                       double              plane_distance_mm,
+                                       bool                connected_only,
+                                       int                 state)
+{
+    FacetAssignment out;
+    out.states.assign(mesh.its.indices.size(), -1);
+    out.unassigned = int(out.states.size());
+    if (mesh.its.indices.empty() || seed_facet < 0 || seed_facet >= int(mesh.its.indices.size()))
+        return out;
+
+    SeedFillReader selector(mesh);
+    // The distance is world (plate) millimetres; the linear part of the transform maps it into the
+    // mesh frame (PlaneRange::mesh_per_mm), so a scaled instance fills by the plate distance the
+    // caller meant. Passed without translation, as the signature asks.
+    Transform3d no_translate = to_plate;
+    no_translate.translation() = Vec3d::Zero();
+    // force_reselection = true: a one-shot call, as for assign_connected. highlight_by_angle_deg 0
+    // turns the overhang filter off, so up_direction only feeds that test and UnitZ is enough.
+    selector.coplanar_select_triangles(seed_point_local, seed_facet, no_translate,
+                                       float(plane_distance_mm), connected_only, 0.f, Vec3f::UnitZ(), true);
+
+    for (int facet : selector.selected_original_facets()) {
+        out.states[facet] = state;
+        --out.unassigned;
+    }
+    return out;
+}
+
 bool parse_state_mapping(const nlohmann::json& value, PaintStateMap& out, std::string& error)
 {
     if (!value.is_object() || value.empty()) {

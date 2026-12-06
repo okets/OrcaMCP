@@ -106,6 +106,12 @@ std::optional<std::string> depth_argument_refusal(const PaintChannel& channel, c
 // Nothing when none is given.
 std::optional<std::string> stray_selection_argument_refusal(const nlohmann::json& params);
 
+// Why a paint_object call cannot carry a seed fill's arguments its selection does not read: angle belongs to selection
+// "connected" (the smart fill's edge angle), plane_distance_mm and connected_only to "planar" (the planar fill's plane
+// offset and connected faces, which the gizmo shows in planar mode only). Named rather than ignored: each changes what
+// a seed fills, so an agent that believes one took effect paints the wrong region. Nothing when none is out of place.
+std::optional<std::string> seed_fill_argument_refusal(const std::string& selection, const nlohmann::json& params);
+
 // Why selection state cannot unpaint a painted modifier's painted facets (from 1 to 0): what is left is split facets
 // with nothing painted, which reads as painted; clear_object_paint resets it. Nothing for any other mode or mapping.
 std::optional<std::string> painted_modifier_unpaint_refusal(const PaintChannel& channel, int from, int to);
