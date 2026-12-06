@@ -318,4 +318,9 @@ std::optional<std::string> bed_exclude_area_refusal(const std::string& value_tex
     return "the excluded bed area must be one simple polygon with an area: its edges must not cross";
 }
 
+bool plugin_manifest_key(const std::string& key)
+{
+    return key == "printer_plugins" || key == "printer_asset_plugins" || key == "plugins";
+}
+
 }}} // namespace Slic3r::GUI::OrcaMCP

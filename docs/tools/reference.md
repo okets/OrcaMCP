@@ -2415,7 +2415,7 @@ each has its own field now:
 | `rejected_values` | The key exists; this value was not accepted. Each entry is `{"key", "reason", "expected"}`, where `expected` names the shape that would have worked. |
 | `unavailable` | Settings just written that a settings tab hides or greys out: `[{key, hidden, disabled}]`, each a reason or `null`, read after the tabs updated. Left out when none |
 
-Three more refusals land in `rejected_values`:
+Four more refusals land in `rejected_values`:
 
 - **A filament slot the project cannot take there.** A setting that names a slot by its number
   (`support_filament`, `support_interface_filament`, `wipe_tower_filament`, the per-feature
@@ -2430,6 +2430,10 @@ Three more refusals land in `rejected_values`:
 - **A value the settings' own rules changed right after it was written** (the rules the Print, Filament
   and Printer settings apply as a user edits them, such as a support style the support type does not
   have): the entry's `reason` says what the value is now, and the key is not in `applied_keys`.
+- **A plugin manifest.** `plugins` (the process preset's), `printer_plugins` and `printer_asset_plugins`
+  (the printer preset's) list, by capability, which plugins a preset needs; the app rewrites them as
+  plugins are enabled and disabled. Whatever value a call sends, the key is refused with
+  `a plugin manifest the app keeps itself` and the preset keeps its manifest.
 
 ```json
 {
@@ -3057,9 +3061,11 @@ with no configured density has an unknown weight). `filament` is 1-based, as in 
 filament tool.
 
 **Layers.** `printed_layers` is the G-code's own layer count (`; total layers count`, the
-`total_layer_count` placeholder): the distinct heights the plate prints at, object and support
-layers together, heights closer than 0.0001 mm counted once. `object_layers` and `support_layers`
-count each kind the same way on its own, so with support synchronised to the object's layers
+`total_layer_count` placeholder): the layers the G-code actually changes to. A height whose tool
+ordering prints nothing -- a cone tip too thin for a wall -- has no layer change in the file, so
+the file counts it neither and `printed_layers` can be below `object_layers`. `object_layers` and
+`support_layers` count the distinct print heights of each kind on its own (heights closer than
+0.0001 mm counted once), so with support synchronised to the object's layers and no height skipped
 `printed_layers` equals `object_layers`, not their sum. When printing by object, each object's
 heights count once per instance, as the G-code counts them. The three are `null` for a plate with
 no sliced objects.

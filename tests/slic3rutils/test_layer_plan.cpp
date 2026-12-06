@@ -465,7 +465,9 @@ TEST_CASE("the plan's layers are the G-code's printed layers, and each is an obj
 {
     SlicedCap                     cap;
     const std::vector<GcodeLayer> layers = gcode_layers(cap.result.moves);
-    CHECK(layers.size() == count_print_layers(cap.print).printed);
+    // Every layer id the G-code changed to has moves, so the plan's layer for each id lines up with
+    // the file's own printed layer count.
+    CHECK(layers.size() == count_print_layers(cap.print, cap.result.moves).printed);
 
     size_t support_only = 0;
     for (const GcodeLayer& layer : layers) {

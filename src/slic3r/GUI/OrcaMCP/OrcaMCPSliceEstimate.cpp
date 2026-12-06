@@ -87,6 +87,18 @@ SliceEstimate compute_slice_estimate(const std::map<size_t, double>& volumes,
     return estimate;
 }
 
+size_t printed_layer_count(const std::vector<GCodeProcessorResult::MoveVertex>& moves)
+{
+    // The processor increases layer_id at every layer change of the file and appends each move as it
+    // emits it, so the layers the G-code changes to are the runs of equal layer_id. A height whose
+    // tool ordering prints nothing never gets a change (upstream 2be8e9e955) and is not counted.
+    size_t count = 0;
+    for (auto it = moves.begin(); it != moves.end(); ++it)
+        if (it == moves.begin() || it->layer_id != (it - 1)->layer_id)
+            ++count;
+    return count;
+}
+
 size_t count_distinct_heights(std::vector<double> zs)
 {
     // GCode::_do_export's "merge numerically very close Z values", unchanged.
@@ -134,10 +146,10 @@ size_t count_layers(const Print& print, bool object_layers, bool support_layers)
 
 } // namespace
 
-LayerCounts count_print_layers(const Print& print)
+LayerCounts count_print_layers(const Print& print, const std::vector<GCodeProcessorResult::MoveVertex>& moves)
 {
     LayerCounts counts;
-    counts.printed = count_layers(print, true, true);
+    counts.printed = printed_layer_count(moves);
     counts.object  = count_layers(print, true, false);
     counts.support = count_layers(print, false, true);
     return counts;

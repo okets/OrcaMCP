@@ -604,6 +604,16 @@ ApplyConfigResult OrcaMCPPresetConfigUtils::ApplyConfig(const nlohmann::json& it
             result.unknown.push_back(key);
             continue;
         }
+        // A plugin manifest the app keeps itself: it records which plugins the preset needs, by
+        // capability, as plugins are enabled and disabled. No value an agent could write belongs
+        // here; whatever the call sends, the key keeps its current manifest.
+        if (OrcaMCP::plugin_manifest_key(key)) {
+            BOOST_LOG_TRIVIAL(warning) << "ApplyConfig: '" << key << "' refused: a plugin manifest the app keeps itself";
+            result.invalid.push_back(key);
+            result.rejected.push_back({key, "a plugin manifest the app keeps itself",
+                                       "no value: the app writes this key as plugins are enabled and disabled"});
+            continue;
+        }
         // Not "can't blindly dump json to string" any more: the dump is decided from the option's
         // declared type, so an array reaches a list-typed key as a list and a shape that cannot
         // work is reported instead of stored. See config_value_to_string.

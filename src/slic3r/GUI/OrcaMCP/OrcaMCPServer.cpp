@@ -2635,24 +2635,9 @@ void OrcaMCPServer::register_builtin_tools()
                 // Get the config definition
                 const ConfigDef& def = print_config_def;
 
-                // Commonly used per-object settings (subset that makes sense for per-object overrides)
-                static const std::set<std::string> per_object_keys = {
-                    "layer_height", "initial_layer_print_height", "adaptive_layer_height",
-                    "wall_loops", "top_shell_layers", "bottom_shell_layers",
-                    "sparse_infill_density", "sparse_infill_pattern",
-                    "enable_support", "support_type", "support_style",
-                    "brim_type", "brim_width",
-                    "seam_position", "xy_hole_compensation", "xy_contour_compensation",
-                    "ironing_type", "detect_thin_wall", "detect_overhang_wall",
-                    "wall_infill_order", "bridge_no_support", "max_bridge_length",
-                    "thick_bridges", "internal_bridge_support_thickness",
-                    "fuzzy_skin", "fuzzy_skin_thickness", "fuzzy_skin_point_dist",
-                    "extruder", "wall_filament", "sparse_infill_filament",
-                    "solid_infill_filament", "support_filament", "support_interface_filament"
-                };
-
-                // toolchanger_keys / project_keys live in OrcaMCPConfigKeys.hpp so they can be
-                // shared with get_toolchanger_config without duplicating the lists.
+                // per_object_keys / toolchanger_keys / project_keys live in OrcaMCPConfigKeys.hpp:
+                // shared lists, each name a key print_config_def defines
+                // (tests/slic3rutils/test_mcp_config_keys.cpp).
 
                 nlohmann::json keys_array = nlohmann::json::array();
 
@@ -3961,11 +3946,14 @@ void OrcaMCPServer::register_builtin_tools()
         "Get print time and filament estimates for one plate. Pass plate_index to ask about a "
         "specific plate; omitted, it reports the plate that is currently selected. Requires a valid "
         "slice result for that plate (get_slicing_status state \"done\"). Layers: printed_layers is "
-        "the G-code's own total layer count (distinct print heights, object and support together); "
-        "object_layers and support_layers count each kind alone, so with support on the same heights "
-        "printed_layers equals object_layers, not their sum; all three are null for a plate with no "
-        "sliced objects. layer_count is deprecated in favour of printed_layers: it is now the printed "
-        "count too (0 when there is none), a correction of the old object-plus-support sum. "
+        "the G-code's own layer count -- the layers the file changes to, what its total layers count "
+        "states -- so a height whose tool ordering prints nothing (a cone tip too thin for a wall) "
+        "is not counted and printed_layers can be below object_layers; object_layers and "
+        "support_layers count distinct print heights of each kind alone, so with support on the same "
+        "heights and none skipped, printed_layers equals object_layers, not their sum; all three are "
+        "null for a plate with no sliced objects. layer_count is deprecated in favour of "
+        "printed_layers: it is now the printed count too (0 when there is none), a correction of the "
+        "old object-plus-support sum. "
         "Tool/filament changes are reported as two separate counters: "
         "extruder_changes (the printer switched physical extruder/tool head) and filament_changes (a "
         "nozzle was loaded with a different filament). A toolchanger reports the former, a "
@@ -4070,14 +4058,19 @@ void OrcaMCPServer::register_builtin_tools()
                         });
                     }
 
-                    // Layer counts come from the plate's own Print, the one that was actually sliced,
-                    // counted the way the G-code counts them. This used to be the tallest object's
-                    // total_layer_count(), which adds its support layers to its object layers -- mostly
-                    // the same heights twice -- and read 1567 for a model the G-code prints in 825.
-                    // A plate with no sliced objects (a G-code-only project) has no counts to give.
+                    // Layer counts come from the plate's own Print, the one that was actually sliced.
+                    // This used to be the tallest object's total_layer_count(), which adds its support
+                    // layers to its object layers -- mostly the same heights twice -- and read 1567 for
+                    // a model the G-code prints in 825. printed is the file's own count, read from the
+                    // plate's processed moves: a height whose tool ordering prints nothing (a tip too
+                    // thin for a wall) has no layer change in the file, and the file's total layers
+                    // count leaves it out too (upstream 2be8e9e955). A plate with no sliced objects (a
+                    // G-code-only project) has no counts to give.
                     const Print* print = plate->fff_print();
                     const std::optional<LayerCounts> layers =
-                        print != nullptr && !print->objects().empty() ? std::optional(count_print_layers(*print)) : std::nullopt;
+                        print != nullptr && !print->objects().empty() ?
+                            std::optional(count_print_layers(*print, slice_result->moves)) :
+                            std::nullopt;
 
                     nlohmann::json estimate_json = {
                         {"status", "success"},

@@ -179,10 +179,11 @@ TEST_CASE("printed layers are the G-code's layer count, not object plus support"
             {"initial_layer_print_height", 0.2},
             {"independent_support_layer_height", independent ? 1 : 0},
         });
-        const std::string gcode = Slic3r::Test::gcode(print);
+        Slic3r::GCodeProcessorResult result;
+        const std::string gcode = Slic3r::Test::gcode(print, &result);
         REQUIRE(print.objects().front()->support_layer_count() > 0);
 
-        const LayerCounts counts = count_print_layers(print);
+        const LayerCounts counts = count_print_layers(print, result.moves);
         CHECK(counts.object == 60);
         CHECK(counts.support > 0);
         CHECK(int(counts.printed) == gcode_layer_count(gcode));
@@ -204,13 +205,52 @@ TEST_CASE("printed layers of a by-object print add up every object and instance"
         {"layer_height", 0.25},
         {"initial_layer_print_height", 0.25},
     });
-    const std::string gcode = Slic3r::Test::gcode(print);
+    Slic3r::GCodeProcessorResult result;
+    const std::string gcode = Slic3r::Test::gcode(print, &result);
 
-    const LayerCounts counts = count_print_layers(print);
+    const LayerCounts counts = count_print_layers(print, result.moves);
     CHECK(counts.object == 40);
     CHECK(counts.support == 0);
     CHECK(counts.printed == 40);
     CHECK(int(counts.printed) == gcode_layer_count(gcode));
+}
+
+namespace {
+
+// A move as the processor stores it: where it ends, on 0-based layer `layer_id`, in file order.
+Slic3r::GCodeProcessorResult::MoveVertex move_on_layer(unsigned layer_id, double x)
+{
+    Slic3r::GCodeProcessorResult::MoveVertex move;
+    move.layer_id       = layer_id;
+    move.position       = Slic3r::Vec3f(float(x), 0.f, 0.2f * float(layer_id + 1));
+    move.type           = Slic3r::EMoveType::Extrude;
+    move.extrusion_role = Slic3r::erExternalPerimeter;
+    return move;
+}
+
+} // namespace
+
+TEST_CASE("printed_layer_count counts the layers the moves change to", "[orcamcp][estimate]")
+{
+    // Three moves on each of layers 1..5: the file changed layer five times over, layer 0 absent.
+    std::vector<Slic3r::GCodeProcessorResult::MoveVertex> moves;
+    for (unsigned layer = 1; layer <= 5; ++layer)
+        for (double x : {0., 10., 20.})
+            moves.push_back(move_on_layer(layer, x));
+    CHECK(printed_layer_count(moves) == 5);
+}
+
+TEST_CASE("printed_layer_count counts moves that never change layer as the one layer they are on", "[orcamcp][estimate]")
+{
+    std::vector<Slic3r::GCodeProcessorResult::MoveVertex> moves;
+    for (double x : {0., 10., 20., 30.})
+        moves.push_back(move_on_layer(2, x));
+    CHECK(printed_layer_count(moves) == 1);
+}
+
+TEST_CASE("printed_layer_count of no moves is zero", "[orcamcp][estimate]")
+{
+    CHECK(printed_layer_count({}) == 0);
 }
 
 // apply_adaptive_layer_height's estimated_layer_count: the layers the new profile is cut into.

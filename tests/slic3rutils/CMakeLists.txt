@@ -38,6 +38,7 @@ add_executable(${_TEST_NAME}_tests
     test_labeled_static_box.cpp
     test_mcp_activity_log.cpp
     test_mcp_config.cpp
+    test_mcp_config_keys.cpp
     test_mcp_core.cpp
     test_operations.cpp
     test_mcp_protocol.cpp

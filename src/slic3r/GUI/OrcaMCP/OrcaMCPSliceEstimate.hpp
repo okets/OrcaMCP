@@ -55,10 +55,17 @@ SliceEstimate compute_slice_estimate(const std::map<size_t, double>& volumes,
 // silent mode is its own figure.
 double normal_mode_print_time_s(const PrintEstimatedStatistics& statistics);
 
-// How many layers a sliced plate prints. `printed` is the number the G-code states as its total
-// layer count ("; total layers count", the total_layer_count placeholder): distinct print heights,
-// object and support layers together. `object` and `support` count the same way over one kind of
-// layer each, so with synchronised support `printed` equals `object`, not their sum.
+// How many layers the processed G-code changes to: the distinct MoveVertex::layer_id of `moves`,
+// which the processor increases at every layer change of the file and stores in file order. This is
+// what the G-code states as its total layer count ("; total layers count", the total_layer_count
+// placeholder): since upstream 2be8e9e955 a height whose tool ordering prints nothing -- a cone tip
+// too thin for a wall -- gets no layer change, so the file counts it neither.
+size_t printed_layer_count(const std::vector<GCodeProcessorResult::MoveVertex>& moves);
+
+// How many layers a sliced plate prints. `printed` is the G-code's own count
+// (printed_layer_count of its moves), so it can be below the slice's distinct print heights where a
+// height's tool ordering prints nothing. `object` and `support` count distinct print heights over
+// one kind of layer each, so with synchronised support `printed` equals `object`, not their sum.
 struct LayerCounts
 {
     size_t printed = 0;
@@ -75,10 +82,12 @@ nlohmann::json layer_counts_json(const std::optional<LayerCounts>& counts);
 // GCode::_do_export applies before it counts layers.
 size_t count_distinct_heights(std::vector<double> zs);
 
-// The layer counts of a sliced `print`, by GCode::_do_export's rule: one set of heights for the
-// whole plate, or -- printing by object -- each object's heights counted once per instance and
-// summed, since every copy is printed from the bed up again.
-LayerCounts count_print_layers(const Print& print);
+// The layer counts of a sliced `print` and its processed G-code `moves`: `printed` is the file's own
+// count (printed_layer_count), and `object` / `support` are the print heights of one kind of layer,
+// by GCode::_do_export's rule -- one set of heights for the whole plate, or, printing by object,
+// each object's heights counted once per instance and summed, since every copy is printed from the
+// bed up again.
+LayerCounts count_print_layers(const Print& print, const std::vector<GCodeProcessorResult::MoveVertex>& moves);
 
 // The object layers a variable-layer-height `profile` (z, height pairs) is cut into, by the same
 // generate_object_layers call PrintObject::slice makes. Unset when the profile has fewer than two

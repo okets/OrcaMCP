@@ -85,5 +85,11 @@ nlohmann::json unavailable_json(const std::optional<std::string>& hidden, const 
 // (edges that do not cross). `value_text` is the setting's serialized form, "x1xy1,x2xy2,...". Null when valid.
 std::optional<std::string> bed_exclude_area_refusal(const std::string& value_text);
 
+// Whether `key` is a plugin manifest the app keeps itself: printer_plugins and printer_asset_plugins
+// (the printer preset's) and plugins (the process preset's). The app records which plugins a preset
+// needs, by capability, as plugins are enabled and disabled; a hand-written list would corrupt which
+// plugins a preset needs, so apply_config never writes these keys.
+bool plugin_manifest_key(const std::string& key);
+
 }} // namespace GUI::OrcaMCP
 } // namespace Slic3r

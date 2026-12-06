@@ -349,3 +349,15 @@ TEST_CASE("an excluded bed area that is a simple polygon, empty or one point is 
     CHECK_FALSE(bed_exclude_area_refusal("").has_value());
     CHECK_FALSE(bed_exclude_area_refusal("5x5").has_value());
 }
+
+TEST_CASE("a plugin manifest is a key apply_config never writes", "[orcamcp][ConfigValues]")
+{
+    // The three manifests the app records itself as plugins are enabled and disabled: writing one
+    // would corrupt which plugins a preset needs.
+    CHECK(plugin_manifest_key("plugins"));              // the process preset's
+    CHECK(plugin_manifest_key("printer_plugins"));      // the printer preset's
+    CHECK(plugin_manifest_key("printer_asset_plugins")); // the printer preset's asset packs
+    // Names that read like a manifest but are not one: ordinary keys.
+    for (const char* key : {"plugin", "print_plugins", "filament_plugins", "machine_plugin", "asset_plugins", "plugins_backup", ""})
+        CHECK_FALSE(plugin_manifest_key(key));
+}

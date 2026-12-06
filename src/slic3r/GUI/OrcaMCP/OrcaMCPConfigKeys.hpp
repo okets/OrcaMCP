@@ -9,6 +9,28 @@
 
 namespace Slic3r { namespace GUI { namespace OrcaMCP {
 
+// get_valid_config_keys {category: "per_object"}: the commonly used keys an object or part setting
+// can take. Every name here is a key print_config_def defines -- the list once carried
+// wall_filament, sparse_infill_filament and solid_infill_filament, which PrintConfigDef renames on
+// load (handle_legacy), so the category never matched the feature filaments an object prints with
+// (tests/slic3rutils/test_mcp_config_keys.cpp holds every set here to that rule).
+inline const std::set<std::string> per_object_keys = {
+    "layer_height", "initial_layer_print_height",
+    "wall_loops", "top_shell_layers", "bottom_shell_layers",
+    "sparse_infill_density", "sparse_infill_pattern",
+    "enable_support", "support_type", "support_style",
+    "brim_type", "brim_width",
+    "seam_position", "xy_hole_compensation", "xy_contour_compensation",
+    "ironing_type", "detect_thin_wall", "detect_overhang_wall",
+    "wall_sequence", "bridge_no_support", "max_bridge_length",
+    "thick_bridges",
+    "fuzzy_skin", "fuzzy_skin_thickness", "fuzzy_skin_point_distance",
+    "extruder",
+    "outer_wall_filament_id", "inner_wall_filament_id", "sparse_infill_filament_id",
+    "internal_solid_filament_id", "top_surface_filament_id", "bottom_surface_filament_id",
+    "support_filament", "support_interface_filament"
+};
+
 // Toolchanger / multi-extruder settings, spanning printer preset + print preset keys.
 inline const std::set<std::string> toolchanger_keys = {
     "nozzle_diameter", "extruder_offset", "extruder_colour", "extruder_type",
