@@ -1265,7 +1265,8 @@ void OrcaMCPServer::register_paint_tools()
                     {"maximum", kPlanarFillMaxDistanceMm},
                     {"description", "selection=planar: how far (plate mm) a face's vertices may sit from the seed "
                                     "facet's plane and still be painted (default 0: that plane exactly; the gizmo's "
-                                    "plane-offset slider goes 0 to 10). Only faces parallel to the seed's are ever taken"}
+                                    "plane-offset slider goes 0 to 10). Only faces parallel to the seed's are taken, "
+                                    "except that connected_only also takes the faces between them"}
                 }},
                 {"connected_only", {
                     {"type", "boolean"},

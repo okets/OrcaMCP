@@ -252,6 +252,7 @@ TEST_CASE("A split to objects needs more than one piece", "[PartEdits][orcamcp]"
 
 TEST_CASE("A split drops only a painted modifier no piece of its part holds", "[PartEdits][orcamcp]")
 {
+    const auto dropped = [](const ModelObject& o) { return painted_modifiers_dropped_by_split(split_volume_destinations(o), o); };
     Model model;
     // A 10 mm cube at the origin with a flat two-facet square beside it: ModelObject::split makes a
     // piece of the cube's shell only (the square's has fewer than 3 facets), so paint that lies on
@@ -272,24 +273,44 @@ TEST_CASE("A split drops only a painted modifier no piece of its part holds", "[
     };
 
     // Painted nowhere: no piece holds any of its paint, so upstream copies it to none.
-    CHECK(painted_modifiers_dropped_by_split(object) == std::vector<int>{painted_id});
+    CHECK(dropped(object) == std::vector<int>{painted_id});
 
     // Paint on the cube: its shell becomes a piece, and the modifier goes there.
     paint(*painted, {0});
-    CHECK(painted_modifiers_dropped_by_split(object).empty());
+    CHECK(dropped(object).empty());
 
     // Paint on the square only: the shell it belongs to gets no piece, so the modifier goes nowhere.
     paint(*painted, {12});
-    CHECK(painted_modifiers_dropped_by_split(object) == std::vector<int>{painted_id});
+    CHECK(dropped(object) == std::vector<int>{painted_id});
 
     // A multi-part object gives the modifier the piece of its host part, whose mesh holds the paint.
     Model        pair_model;
     ModelObject& pair      = two_part_object(pair_model);
     ModelVolume* on_second = pair.add_painted_modifier(*pair.volumes[1]);
-    CHECK(painted_modifiers_dropped_by_split(pair) ==
+    CHECK(dropped(pair) ==
           std::vector<int>{int(std::find(pair.volumes.begin(), pair.volumes.end(), on_second) - pair.volumes.begin())}); // still unpainted
     paint(*on_second, {0});
-    CHECK(painted_modifiers_dropped_by_split(pair).empty());
+    CHECK(dropped(pair).empty());
+}
+
+TEST_CASE("A split gives each modifier to the pieces it overlaps, however alike their names", "[PartEdits][orcamcp]")
+{
+    // Two 1 mm cubes, x 0..1 and 3..4, in one part; two modifiers of the same name and type, one
+    // over each cube, and one away from both. Upstream's split gives each its own piece; the third
+    // goes to the first piece.
+    Model        model;
+    ModelObject& object = one_part_object(model, mesh_fixtures::separate_cubes(2));
+    for (const Vec3d& corner : {Vec3d(0.25, 0.25, 0.25), Vec3d(3.25, 0.25, 0.25), Vec3d(10., 10., 10.)})
+        add_part(object, cube_at(0.5, corner), ModelVolumeType::PARAMETER_MODIFIER)->name = "Generic-Cube";
+
+    const std::vector<std::vector<int>> destinations = split_volume_destinations(object);
+    REQUIRE(destinations.size() == 4);
+    CHECK(destinations[0].empty()); // the model part is the pieces themselves
+    REQUIRE(destinations[1].size() == 1);
+    REQUIRE(destinations[2].size() == 1);
+    CHECK(destinations[1] != destinations[2]);
+    CHECK(destinations[3] == std::vector<int>{0});
+    CHECK(painted_modifiers_dropped_by_split(destinations, object).empty());
 }
 
 TEST_CASE("A split to parts splits the named volume, which needs several shells", "[PartEdits][orcamcp]")

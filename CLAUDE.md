@@ -1788,7 +1788,7 @@ the print preset in a second pass (`remap_model_filament_configs`, `remap_featur
 renumbers every filament number setting of each config once, through `renumber_filament_settings` over
 `FilamentRenumbering` (`GUI_ObjectList.cpp`, tested without the app; items AQ, AU), and takes upstream's second pass out
 of `Plater::on_filaments_delete` and `Sidebar::add_custom_filament`, which would move a number twice. Upstream's pass
-also renumbers `model.materials`, which ours does not. On a 0, upstream dropped that call: compare, and re-run
+also renumbers `model.materials`, which ours does too (`renumber_model_materials`). On a 0, upstream dropped that call: compare, and re-run
 `slic3rutils_tests "[FilamentSlots]"`.
 
 Item AP is a hook: a physical slot's "Merge with" warns when the target is a mixed filament that lists the slot as a

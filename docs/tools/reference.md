@@ -99,7 +99,7 @@ silk, `gradient` blends from one to the next. Exactly one of `color` / `colors`;
 
 **Example:** `{"name": "set_filament_color", "arguments": {"slot": 4, "colors": ["#FF0000", "#0000FF"], "kind": "gradient"}}`
 
-**Returns:** `{"status": "success", "slot": 4, "color": "#FF0000", "colors": ["#FF0000", "#0000FF"], "kind": "gradient", "previous": {"color": "#BEBEBE", "colors": ["#BEBEBE"], "kind": "solid"}}`,
+**Returns:** `{"status": "success", "slot": 4, "color": "#FF0000", "colors": ["#FF0000", "#0000FF"], "kind": "gradient", "previous": {"color": "#BEBEBE", "colors": ["#BEBEBE"], "kind": "solid"}, "previous_color": "#BEBEBE"}` (`previous_color`: `previous.color`, kept),
 plus `"flattened": true` when a single `color` replaced a co-extruded or gradient slot.
 `get_filaments` reports each slot's `colors` and `color_kind` in the same words.
 Pair it with `select_preset` (`type: filament`, `slot`) to put a material on the spool, then
@@ -3600,8 +3600,10 @@ the objects' old slot numbers while the slots stay as they are, putting objects 
 that applies, the answer carries `undo_warning` saying so, and `next_steps` names `get_scene_info`, whose
 `filaments_used` shows each object's slots. `delete_filament_slot` takes a slot away again.
 
-Refused, changing nothing: a printer whose slots follow its extruders (the message says how many, or
-that `single_extruder_multi_material` is off); 64 slots; a G-code preview on the plate (the app would
+It works on every printer, as the sidebar's + button now does; on a printer that maps a slot's number to
+its tool (a multi-tool printer), check the slots still match the printer's physical tools.
+
+Refused, changing nothing: 64 slots; a G-code preview on the plate (the app would
 close it and start a new project: `new_project` first); a `color` that is not `#RRGGBB`; an unknown or
 incompatible `preset`; while slicing or exporting (`wait_for_slice` first) or while an arrange, orient or
 bed fill runs.
@@ -3618,6 +3620,7 @@ as its **Merge with** does (`Sidebar::delete_filament`, `change_filament`).
 | `slot` | integer | Yes | The slot to delete, 1-based |
 | `merge_into` | integer | No | Move its objects, parts and painted facets to this slot (1-based, numbered as before the delete). Default: slot 1, as Delete does |
 | `allow_breaking_mix` | boolean | No | Delete or merge a slot a mixed slot is made of anyway (default false) |
+| `allow_tool_shift` | boolean | No | Delete or merge a physical slot before later ones on a printer that maps a slot's number to its tool, though every later slot then prints from the tool of the slot before it (default false) |
 
 The app renumbers everything after the deleted slot: objects, parts, painted facets, layer ranges,
 a plate's filament order, a tool change in the layer list, and every setting that names a slot by its
@@ -3640,10 +3643,13 @@ only, moved only the first to a merged slot, and numbered it twice, so it landed
   "status": "success",
   "deleted_slot": 2, "merged_into": 4, "merged_into_now": 3,
   "renumbered": [{"from": 3, "to": 2}, {"from": 4, "to": 3}],
+  "tool_numbers_shifted": true,
   "objects_changed": [{"object_id": 0, "filaments_before": [2], "filaments_after": [3]}],
   "filaments": [...]
 }
 ```
+`tool_numbers_shifted` is there when the slot went before later ones on a printer that maps a slot's
+number to its tool (`Sidebar::delete_shifts_tools`): slot 3 now prints from tool 2, and so on.
 `objects_changed` is every object that printed with the deleted slot (a part, a modifier or painted
 facets on it count): its effective filaments before, and after, numbered as they are then. An object on
 other slots only is renumbered, which `renumbered` says. Every plate loses its slice. Not an undo step, as
@@ -3652,7 +3658,8 @@ in the app, and undo does not reverse it: an undo right after brings back the ob
 carries `undo_warning` and a `get_scene_info` next step; `add_filament_slot` adds a slot back.
 
 Refused, changing nothing: a slot out of range, or `merge_into` out of range or the slot itself; the
-project's last physical slot; a physical slot of a printer whose slots follow its extruders; a slot a
+project's last physical slot; a physical slot before later ones on a printer that maps a slot's number to
+its tool, unless `allow_tool_shift: true` -- the app asks the same before it shifts them; a slot a
 mixed slot is made of, which the delete breaks (the mix loses that component), unless
 `allow_breaking_mix: true` -- the app warns only when the slot is merged into that mix, in a box MCP
 answers, never opens (probe AP), and breaks it silently on a plain delete; deleting slot 1, or the only slot using the Filament

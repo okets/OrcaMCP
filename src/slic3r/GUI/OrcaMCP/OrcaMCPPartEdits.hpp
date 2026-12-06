@@ -117,11 +117,18 @@ enum class SplitTarget { objects, parts };
 // only model parts count (ModelObject::split).
 bool splits_to_several_objects(const ModelObject& object);
 
+// Where a split to objects puts each volume that is not a model part: for each volume index of
+// `object`, the pieces (0-based, in the order ModelObject::split makes them, which is the order the
+// app adds them) that get a copy; empty for a model part and for a volume no piece gets. Worked out
+// by running upstream's split on a copy in a scratch model, whose pieces' copies keep the source
+// volume's id, so volumes alike in name and type are never confused.
+std::vector<std::vector<int>> split_volume_destinations(const ModelObject& object);
+
 // The painted modifiers a split to objects would leave on no piece: ModelObject::split gives a
 // painted modifier only to the pieces of its host part whose mesh holds some of its paint, and
 // copies it nowhere when none does. Every other non-part volume goes to a piece -- each one its box
 // overlaps, or the first when it overlaps none -- so only painted modifiers can be dropped.
-std::vector<int> painted_modifiers_dropped_by_split(const ModelObject& object);
+std::vector<int> painted_modifiers_dropped_by_split(const std::vector<std::vector<int>>& destinations, const ModelObject& object);
 
 // The volume a split to parts splits: `volume_id`, or the only volume of a one-volume object.
 // Nothing when a multi-volume object names none.

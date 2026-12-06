@@ -777,29 +777,24 @@ std::vector<int> ids_from(std::size_t first, std::size_t end)
 }
 
 // A non-part volume of the object before the split, remembered so the answer can name it after the
-// split deletes that object: its copies in the pieces are matched by name and type, as upstream's
-// ModelObject::split copies the volume as it is.
+// split deletes that object, with the pieces upstream's split gives a copy (split_volume_destinations).
 struct AuxVolumeSource
 {
-    int         volume_id;
-    std::string name;
-    std::string type;
+    int              volume_id;
+    std::string      name;
+    std::string      type;
+    std::vector<int> pieces;
 };
 
 // carried_volumes: for each non-part volume of the original, the new objects holding a copy. A
-// painted modifier holds none when it was dropped; an empty volume upstream copies nowhere also
-// holds none.
-nlohmann::json carried_volumes_json(const std::vector<AuxVolumeSource>& sources, const Model& model, std::size_t first)
+// painted modifier holds none when it was dropped.
+nlohmann::json carried_volumes_json(const std::vector<AuxVolumeSource>& sources, std::size_t first)
 {
     nlohmann::json carried = nlohmann::json::array();
     for (const AuxVolumeSource& source : sources) {
         nlohmann::json object_ids = nlohmann::json::array();
-        for (std::size_t i = first; i < model.objects.size(); ++i)
-            for (const ModelVolume* volume : model.objects[i]->volumes)
-                if (volume->name == source.name && volume_type_name(volume->type()) == source.type) {
-                    object_ids.push_back(int(i));
-                    break;
-                }
+        for (const int piece : source.pieces)
+            object_ids.push_back(int(first) + piece);
         carried.push_back({{"volume_id", source.volume_id}, {"name", source.name}, {"type", source.type}, {"object_ids", object_ids}});
     }
     return carried;
@@ -809,11 +804,12 @@ nlohmann::json split_to_objects(Plater& plater, int object_id, ModelObject& obje
 {
     Model&             model     = plater.model();
     const std::string  name      = object.name;
-    const nlohmann::json dropped = rows_of(object, painted_modifiers_dropped_by_split(object));
+    const std::vector<std::vector<int>> destinations = split_volume_destinations(object);
+    const nlohmann::json dropped = rows_of(object, painted_modifiers_dropped_by_split(destinations, object));
     std::vector<AuxVolumeSource> aux;
     for (std::size_t i = 0; i < object.volumes.size(); ++i)
         if (!object.volumes[i]->is_model_part())
-            aux.push_back({int(i), object.volumes[i]->name, volume_type_name(object.volumes[i]->type())});
+            aux.push_back({int(i), object.volumes[i]->name, volume_type_name(object.volumes[i]->type()), destinations[i]});
     const std::size_t before    = model.objects.size();
     // Prompts::Ask: the floating-pieces question is answered by the guard (keep_height), and asked_prompt tells
     // the answer whether it came up.
@@ -832,7 +828,7 @@ nlohmann::json split_to_objects(Plater& plater, int object_id, ModelObject& obje
                                      {"object_name", name},
                                      {"new_object_ids", ids},
                                      {"new_objects", objects_from(model, first)},
-                                     {"carried_volumes", carried_volumes_json(aux, model, first)},
+                                     {"carried_volumes", carried_volumes_json(aux, first)},
                                      {"dropped_volumes", dropped}};
     if (object_id < int(first))
         answer["object_ids_shifted"] = "object " + std::to_string(object_id) + " is gone and every object after it moved down by one; the "

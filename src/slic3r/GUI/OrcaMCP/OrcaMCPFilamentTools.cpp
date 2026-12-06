@@ -554,7 +554,9 @@ void OrcaMCPServer::register_filament_tools()
                                     {"kind", filament_color_kind(after)},
                                     {"previous", {{"color", previous.head},
                                                   {"colors", previous.colors},
-                                                  {"kind", filament_color_kind(previous)}}}};
+                                                  {"kind", filament_color_kind(previous)}}},
+                                    // previous.color's name before co-extruded colours, kept for callers that read it.
+                                    {"previous_color", previous.head}};
                 if (flattened)
                     r["flattened"] = true;
                 r["active_warnings"] = get_active_warnings_json(wxGetApp().plater());
