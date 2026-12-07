@@ -1474,6 +1474,7 @@ echo "CF a geometry import's options and name clean-up dialogs (AMF, CAD 3MF, ST
 echo "CH Plater::rename_plate's refresh after the name is inline, which MCP's set_plate_settings needs too (a move: 0 = expected, keep ours; non-zero = upstream has one): $(U src/slic3r/GUI/Plater.cpp | grep -c 'refresh_after_plate_rename')"
 echo "CI upstream's bundled Python finder is file-private, which ours declares in BundledPython.hpp for MCP's Connect (a move: 0 = expected, keep ours) / upstream still ships the runtime (non-zero = expected; 0 = Connect has no Python to name): $(U src/slic3r/plugin/PythonInterpreter.cpp | grep -c 'BundledPython.hpp') / $(U src/CMakeLists.txt | grep -c 'Copying Python runtime into the build tree')"
 echo "CK upstream's MCP server defaults to a port in OrcaMCP's 13618-13627 (a change: 13628 expected in ours; upstream's value): $(U src/slic3r/GUI/Mcp/McpOptions.hpp | grep -o 'kDefaultPort = [0-9]*')"
+echo "CL upstream's Flashforge models carry generated model ids, which Flashforge firmware refuses in a sliced file (E0169, upstream issue #18200; 0 = bug: keep ours): $(U "resources/profiles/Flashforge/machine/Flashforge Creator 5 Pro.json" | grep -c '"model_id": "Flashforge-Creator-5-Pro"')"
 ```
 
 Items M and N: upstream's `HttpServer::stop` closes every connection at once, so a reply still being
@@ -2242,6 +2243,18 @@ port in OrcaMCP's 13618-13627 (13619 on 2026-12-06), so with both on, one took t
 `kDefaultPort` to 13628 in `McpOptions.hpp`, and `tools/mcp/orca_mcp.py` with it. On any upstream value other than 13628,
 keep ours at 13628 and re-run `slic3rutils_tests "[Mcp]"` (`test_mcp_config.cpp`, "the endpoint's port is the option's,
 then the setting's, then the default") and `automation_tests "[Mcp]"` (`test_mcp_setup.cpp`).
+
+Item CL: upstream's #18146 (3143363b63, 2026-12-04) gave every printer model outside Bambu Lab a generated
+`model_id`, `slug(vendor)-slug(name)`, and made the profile check require it. A sliced 3MF carries the id as
+`printer_model_id` in `Metadata/slice_info.config` (`Preset::get_printer_type`), and Flashforge's firmware
+(2.0.0, Creator 5 Pro) refuses a file whose id it does not know: "Printer model mismatch, please re-slice"
+(E0169). v2.6.0.4-dev shipped the generated ids and every print sent to a Creator 5 Pro was refused
+(2026-12-07). Ours puts back the 13 Flashforge ids from before it (`Flashforge-Creator-5-Pro` and the
+rest; bundle 02.04.00.16) and exempts Flashforge from the generated-id rule as Bambu Lab is
+(`DEVICE_MODEL_ID_VENDORS`, `scripts/orca_profile_tool.py`; `scripts/tests/test_model_id.py`). On a
+non-zero, upstream restored the ids: take its files and its exemption, drop ours, and re-run
+`python3 -m unittest discover -s scripts/tests -t scripts -p 'test_model_id.py'`. While it is 0, every
+upstream bump of `Flashforge.json` conflicts with ours: keep the higher version, and keep the ids.
 
 Item I is not a fork patch -- we deliberately carry nothing for it (see
 `docs/superpowers/plans/2026-09-17-next-release-plan.md`, Stage 3). It is here so the sync notices
