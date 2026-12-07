@@ -513,6 +513,12 @@ nlohmann::json material_mismatches(const nlohmann::json&                        
 
 std::optional<std::string> printer_busy_refusal(const FlashforgeApi::PrinterStatus& status)
 {
+    // 2.0.0 answers an upload with "Printer is busy" while it shows an error, which only its screen dismisses:
+    // a print it refused (E0169) left it there, and the send went out and failed after the call had answered.
+    if (status.state == "error")
+        return "Nothing was sent: the printer shows " + (status.error_code.empty() ? std::string("an error") : "error " + status.error_code) +
+               " on its screen and refuses new work as busy until it is dismissed there. Ask the user to dismiss it on the "
+               "printer's screen, then try again.";
     if (FlashforgeApi::awaiting_confirmation(status.state))
         return "Nothing was sent: the printer's last print (" + (status.print_file.empty() ? std::string("its last job") : status.print_file) +
                ") is " + status.state + " and waits to be confirmed on the printer's screen, with the bed cleared; until then "

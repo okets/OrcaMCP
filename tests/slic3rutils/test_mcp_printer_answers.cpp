@@ -241,4 +241,10 @@ TEST_CASE("a printer running a job or waiting for its last one to be confirmed t
     status.state      = "loading"; // a filament load from the screen
     status.print_file = "";
     CHECK_FALSE(printer_busy_refusal(status).has_value());
+    // 2.0.0 refuses uploads as busy while an error (E0169 on a refused print) waits on its screen.
+    status.state      = "error";
+    status.error_code = "E0169";
+    status.print_file = "lotus.gcode.3mf";
+    REQUIRE(printer_busy_refusal(status).has_value());
+    CHECK(printer_busy_refusal(status)->find("shows error E0169 on its screen") != std::string::npos);
 }
