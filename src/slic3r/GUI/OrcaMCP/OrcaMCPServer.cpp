@@ -1067,29 +1067,39 @@ void OrcaMCPServer::register_builtin_tools()
         }
     });
 
-    // restore_unsaved_items - the startup "restore unsaved items?" prompt's Yes. The prompt runs a modal loop
-    // every tool call's work runs inside; its Yes ends that loop, and the prompt's handler loads the backup once
-    // this call's work has returned, so the call waits for it on the HTTP thread, as export_gcode does.
+    // restore_unsaved_items - the startup "restore unsaved items?" prompt's Yes or No. The prompt runs a modal
+    // loop every tool call's work runs inside; the answer ends that loop, and the prompt's handler loads or deletes
+    // the backup once this call's work has returned, so the call waits for it on the HTTP thread, as export_gcode does.
     register_tool({
         "restore_unsaved_items",
         ToolCategory::Scene,
-        "Restore a crashed session's items",
-        "Answer Yes to the app's startup prompt \"Previously unsaved items have been detected. Do you want to restore "
-        "them?\" (get_scene_info's open_dialogs shows it; it comes after a session ended unexpectedly): the backup "
-        "loads as the project, as a click on Yes does, with dialogs suppressed. Answers the scene's objects and "
-        "plates after it and project_file, the file it is named after (null for none: save it with export_3mf). "
-        "Refused when no such prompt is open. There is no tool for its No, which deletes the backup: to keep the "
-        "items out of your work, restore them, save them with export_3mf, then call new_project or load_project. "
-        "quit_app closes the prompt unanswered and keeps the backup for the next launch.",
+        "Answer the crash-recovery prompt",
+        "Answer the app's startup prompt \"Previously unsaved items have been detected. Do you want to restore "
+        "them?\" (get_scene_info's open_dialogs shows it; the app asks after a session ended unexpectedly), as a "
+        "click does, with dialogs suppressed. restore: true is its Yes: the backup loads as the project, and the "
+        "answer gives the scene's objects and plates after it and project_file, the file it is named after (null "
+        "for none: save it with export_3mf). restore: false is its No: the backup is deleted for good "
+        "(backup_deleted), and the items cannot be brought back. The items are the user's work: decide from what "
+        "the user asked, and when you cannot tell, ask them before answering. quit_app leaves the "
+        "prompt unanswered and keeps the backup for the next launch. Refused when no such prompt is open.",
         {
             {"type", "object"},
-            {"properties", nlohmann::json::object()}
+            {"properties", {
+                {"restore", {
+                    {"type", "boolean"},
+                    {"description", "true: restore the unsaved items (Yes). false: delete their backup (No)."}
+                }}
+            }},
+            {"required", {"restore"}}
         },
-        [](const nlohmann::json&) -> nlohmann::json {
-            const nlohmann::json answered = run_on_main_thread([]() -> nlohmann::json {
+        [](const nlohmann::json& params) -> nlohmann::json {
+            if (!params.at("restore").is_boolean())
+                return nlohmann::json{{"status", "error"}, {"message", "restore must be true or false"}};
+            const bool restore_items = params.at("restore").get<bool>();
+            const nlohmann::json answered = run_on_main_thread([restore_items]() -> nlohmann::json {
                 if (auto refusal = restore_refusal(restore_prompt_open(), restore_answered_by_agent()))
                     return nlohmann::json{{"status", "error"}, {"message", *refusal}};
-                if (!answer_restore_prompt())
+                if (!answer_restore_prompt(restore_items))
                     return nlohmann::json{{"status", "error"}, {"message", "the restore prompt could not be answered"}};
                 return nlohmann::json{{"status", "answered"}};
             });

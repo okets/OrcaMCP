@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <functional>
@@ -541,8 +542,8 @@ TEST_CASE("an ordinary close, with nothing modal open, logs at debug", "[McpQuit
     CHECK(log.level == HoldLog::Level::debug);
 }
 
-// restore_unsaved_items: the startup restore prompt's Yes, given by an agent. Before it, an agent that
-// met the prompt could only quit; new_project and load_project are refused while it waits.
+// restore_unsaved_items: the startup restore prompt's Yes or No, given by an agent. Before it, an agent
+// that met the prompt could only quit; new_project and load_project are refused while it waits.
 
 TEST_CASE("restore_unsaved_items answers only an open restore prompt", "[McpQuit][orcamcp]")
 {
@@ -550,61 +551,78 @@ TEST_CASE("restore_unsaved_items answers only an open restore prompt", "[McpQuit
     const auto closed = restore_refusal(false, false);
     REQUIRE(closed.has_value());
     CHECK(closed->find("open_dialogs") != std::string::npos);
-    const auto loading = restore_refusal(false, true);
-    REQUIRE(loading.has_value());
-    CHECK(loading->find("still loading") != std::string::npos);
+    const auto carrying_out = restore_refusal(false, true);
+    REQUIRE(carrying_out.has_value());
+    CHECK(carrying_out->find("still being carried out") != std::string::npos);
 }
 
-TEST_CASE("the restore prompt's Yes is given once, and the restore it starts is reported once", "[McpQuit][orcamcp]")
+TEST_CASE("the restore prompt is answered once, and what the answer did is reported once", "[McpQuit][orcamcp]")
 {
-    CHECK_FALSE(answer_restore_prompt()); // no prompt open
-    int yes = 0;
+    const bool restore = GENERATE(true, false);
+    CAPTURE(restore);
+    CHECK_FALSE(answer_restore_prompt(restore)); // no prompt open
+    std::vector<bool> answers;
     {
-        const RestorePromptOpen prompt([&yes] { ++yes; });
+        const RestorePromptOpen prompt([&answers](bool yes) { answers.push_back(yes); });
         CHECK(restore_prompt_open());
         CHECK_FALSE(restore_answered_by_agent());
-        CHECK(answer_restore_prompt());
-        CHECK_FALSE(answer_restore_prompt()); // the Yes was given; the prompt's loop is ending
-        CHECK(yes == 1);
+        CHECK(answer_restore_prompt(restore));
+        CHECK_FALSE(answer_restore_prompt(!restore)); // answered; the prompt's loop is ending
+        CHECK(answers == std::vector<bool>{restore});
         CHECK(restore_answered_by_agent());
     }
     CHECK_FALSE(restore_prompt_open());
-    CHECK_FALSE(take_agent_restore().has_value()); // still loading
+    CHECK_FALSE(take_agent_restore().has_value()); // still being carried out
 
-    note_agent_restore_done({{"a notice"}, {}});
+    note_agent_restore_done({{"a notice"}, {}, restore, !restore});
     CHECK_FALSE(restore_answered_by_agent());
-    const auto restored = take_agent_restore();
-    REQUIRE(restored.has_value());
-    CHECK(restored->notices == std::vector<std::string>{"a notice"});
+    const auto done = take_agent_restore();
+    REQUIRE(done.has_value());
+    CHECK(done->notices == std::vector<std::string>{"a notice"});
+    CHECK(done->restored == restore);
     CHECK_FALSE(take_agent_restore().has_value());
 }
 
 TEST_CASE("a prompt the user answered is not taken for the agent's", "[McpQuit][orcamcp]")
 {
-    const RestorePromptOpen prompt([] {});
+    const RestorePromptOpen prompt([](bool) {});
     CHECK_FALSE(restore_answered_by_agent());
     CHECK_FALSE(take_agent_restore().has_value());
 }
 
 TEST_CASE("restore_unsaved_items reports what the restore brought back", "[McpQuit][orcamcp]")
 {
-    const nlohmann::json done = restore_answer(AgentRestore{{"Loaded"}, {}}, false, 3, 2, "/p/a.3mf");
+    const nlohmann::json done = restore_answer(AgentRestore{{"Loaded"}, {}, true, false}, false, 3, 2, "/p/a.3mf");
     CHECK(done["status"] == "success");
+    CHECK(done["restored"] == true);
     CHECK(done["objects"] == 3);
     CHECK(done["plates"] == 2);
     CHECK(done["project_file"] == "/p/a.3mf");
     CHECK(done["info_messages"] == nlohmann::json::array({"Loaded"}));
     CHECK_FALSE(done.contains("next_steps"));
 
-    CHECK(restore_answer(AgentRestore{}, false, 1, 1, "")["project_file"].is_null());
+    CHECK(restore_answer(AgentRestore{{}, {}, true, false}, false, 1, 1, "")["project_file"].is_null());
 
-    const nlohmann::json empty = restore_answer(AgentRestore{{}, {"Bad file"}}, false, 0, 1, "");
+    const nlohmann::json empty = restore_answer(AgentRestore{{}, {"Bad file"}, true, false}, false, 0, 1, "");
     CHECK(empty["status"] == "error");
     CHECK(empty["message"] == "Bad file");
     CHECK(empty["error_messages"] == nlohmann::json::array({"Bad file"}));
 }
 
-TEST_CASE("restore_unsaved_items past its wait says the restore is still loading", "[McpQuit][orcamcp]")
+TEST_CASE("restore_unsaved_items reports a No and whether the backup went", "[McpQuit][orcamcp]")
+{
+    const nlohmann::json deleted = restore_answer(AgentRestore{{}, {}, false, true}, false, 0, 1, "");
+    CHECK(deleted["status"] == "success");
+    CHECK(deleted["restored"] == false);
+    CHECK(deleted["backup_deleted"] == true);
+    CHECK_FALSE(deleted.contains("objects"));
+
+    const nlohmann::json kept = restore_answer(AgentRestore{{}, {}, false, false}, false, 0, 1, "");
+    CHECK(kept["backup_deleted"] == false);
+    CHECK(kept["message"].get<std::string>().find("kept") != std::string::npos);
+}
+
+TEST_CASE("restore_unsaved_items past its wait says its answer is still being carried out", "[McpQuit][orcamcp]")
 {
     const nlohmann::json loading = restore_answer(std::nullopt, false, 0, 1, "");
     CHECK(loading["status"] == "restore_started");
@@ -617,11 +635,12 @@ TEST_CASE("restore_unsaved_items past its wait says the restore is still loading
     CHECK_FALSE(quitting.contains("next_steps"));
 }
 
-TEST_CASE("new_project and load_project, refused under the restore prompt, name the tool that restores", "[McpQuit][orcamcp]")
+TEST_CASE("new_project and load_project, refused under the restore prompt, name the tool that answers it", "[McpQuit][orcamcp]")
 {
     CHECK_FALSE(pending_restore_refusal().has_value());
     const RestorePromptOpen prompt;
     const auto refusal = pending_restore_refusal();
     REQUIRE(refusal.has_value());
     CHECK(refusal->find("restore_unsaved_items") != std::string::npos);
+    CHECK(refusal->find("ask the user") != std::string::npos);
 }

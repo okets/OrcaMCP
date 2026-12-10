@@ -3525,15 +3525,22 @@
     },
     {
       "category": "Scene",
-      "description": "Answer Yes to the app's startup prompt \"Previously unsaved items have been detected. Do you want to restore them?\" (get_scene_info's open_dialogs shows it; it comes after a session ended unexpectedly): the backup loads as the project, as a click on Yes does, with dialogs suppressed. Answers the scene's objects and plates after it and project_file, the file it is named after (null for none: save it with export_3mf). Refused when no such prompt is open. There is no tool for its No, which deletes the backup: to keep the items out of your work, restore them, save them with export_3mf, then call new_project or load_project. quit_app closes the prompt unanswered and keeps the backup for the next launch.",
+      "description": "Answer the app's startup prompt \"Previously unsaved items have been detected. Do you want to restore them?\" (get_scene_info's open_dialogs shows it; the app asks after a session ended unexpectedly), as a click does, with dialogs suppressed. restore: true is its Yes: the backup loads as the project, and the answer gives the scene's objects and plates after it and project_file, the file it is named after (null for none: save it with export_3mf). restore: false is its No: the backup is deleted for good (backup_deleted), and the items cannot be brought back. The items are the user's work: decide from what the user asked, and when you cannot tell, ask them before answering. quit_app leaves the prompt unanswered and keeps the backup for the next launch. Refused when no such prompt is open.",
       "inputSchema": {
         "additionalProperties": false,
-        "properties": {},
-        "required": [],
+        "properties": {
+          "restore": {
+            "description": "true: restore the unsaved items (Yes). false: delete their backup (No).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "restore"
+        ],
         "type": "object"
       },
       "name": "restore_unsaved_items",
-      "summary": "Restore a crashed session's items"
+      "summary": "Answer the crash-recovery prompt"
     },
     {
       "category": "Transforms",

@@ -8621,6 +8621,9 @@ Plater::priv::priv(Plater *q, MainFrame *main_frame)
         this->q->Bind(EVT_RESTORE_PROJECT, [this, last = last_backup](wxCommandEvent& e) {
             std::string last_backup = last;
             std::string originfile;
+            // Orca: set when restore_unsaved_items answered the prompt: no one may be at the screen, so what
+            // follows runs with dialogs suppressed and tells that call what it said.
+            std::optional<OrcaMCP::McpDialogSuppressionGuard> mcp_guard;
             // A --run launch neither asks nor discards: the backup stays for the person's next launch.
             const bool for_run = wxGetApp().launched_for_run();
             if (!for_run && Slic3r::has_restore_data(last_backup, originfile)) {
@@ -8629,24 +8632,22 @@ Plater::priv::priv(Plater *q, MainFrame *main_frame)
                     MessageDialog dialog(this->q, _L("Previously unsaved items have been detected. Do you want to restore them\?"), wxString(SLIC3R_APP_FULL_NAME) + " - " + _L("Restore"), wxYES_NO | wxYES_DEFAULT | wxCENTRE);
                     // Orca: while it waits, MCP's new_project / load_project are refused: they would point
                     // last_backup_path at the new project's backup, away from the one offered here. MCP's
-                    // restore_unsaved_items gives it its Yes.
-                    const OrcaMCP::RestorePromptOpen restore_prompt_open([&dialog] { dialog.EndModal(wxID_YES); });
+                    // restore_unsaved_items gives it its Yes or its No.
+                    const OrcaMCP::RestorePromptOpen restore_prompt_open(
+                        [&dialog](bool restore) { dialog.EndModal(restore ? wxID_YES : wxID_NO); });
                     result = dialog.ShowModal();
                 }
                 // Orca: closed unanswered by a quit (quit_app), not by the user: keep the backup, so the
                 // next launch asks again.
                 if (result != wxID_YES && OrcaMCP::closing_dialogs_to_quit())
                     return;
+                if (OrcaMCP::restore_answered_by_agent())
+                    mcp_guard.emplace();
                 if (result == wxID_YES) {
-                    // Orca: answered by restore_unsaved_items: no one may be at the screen, so the restore
-                    // runs with dialogs suppressed and tells that call what it said.
-                    std::optional<OrcaMCP::McpDialogSuppressionGuard> mcp_guard;
-                    if (OrcaMCP::restore_answered_by_agent())
-                        mcp_guard.emplace();
                     this->q->load_project(from_path(last_backup), from_path(originfile));
                     Slic3r::backup_soon();
                     if (mcp_guard)
-                        OrcaMCP::note_agent_restore_done({mcp_guard->notices(), mcp_guard->errors()});
+                        OrcaMCP::note_agent_restore_done({mcp_guard->notices(), mcp_guard->errors(), true, false});
                     return;
                 }
             }
@@ -8663,6 +8664,11 @@ Plater::priv::priv(Plater *q, MainFrame *main_frame)
                 // Skips the preset reload; trigger_restore_project()'s callers load the presets first.
                 this->q->new_project(skip_confirm ? Ops::Prompts::Skip : Ops::Prompts::Ask, /*silent=*/true, wxString(),
                                      /*reload_presets=*/false);
+            }
+            if (mcp_guard) {
+                boost::system::error_code exists_error;
+                OrcaMCP::note_agent_restore_done(
+                    {mcp_guard->notices(), mcp_guard->errors(), false, !boost::filesystem::exists(last, exists_error)});
             }
         });
         //wxPostEvent(this->q, wxCommandEvent{EVT_RESTORE_PROJECT});

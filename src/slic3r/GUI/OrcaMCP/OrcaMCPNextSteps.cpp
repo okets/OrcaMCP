@@ -241,8 +241,8 @@ std::vector<NextStep> restore_next_steps(bool finished, bool quitting)
 {
     if (finished || quitting)
         return {};
-    return {{"get_scene_info", "the restore is still loading, past how long restore_unsaved_items waits: get_scene_info lists the "
-                               "restored objects once it has",
+    return {{"get_scene_info", "the restore prompt's answer is still being carried out, past how long restore_unsaved_items "
+                               "waits: get_scene_info shows the scene once it has",
              nullptr}};
 }
 

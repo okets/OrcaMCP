@@ -273,12 +273,12 @@ TEST_CASE("A cancelled slice still stopping is waited for, and one that has stop
     CHECK(cancel_slice_next_steps(false).empty());
 }
 
-TEST_CASE("A restore still loading points at the scene, and one that has loaded or is quitting at nothing", "[McpNextSteps][orcamcp]")
+TEST_CASE("A restore answer still being carried out points at the scene, and one carried out or quitting at nothing", "[McpNextSteps][orcamcp]")
 {
     const std::vector<NextStep> loading = restore_next_steps(false, false);
     REQUIRE(loading.size() == 1);
     CHECK(loading[0].tool == "get_scene_info");
-    CHECK(mentions(loading[0].why, "still loading"));
+    CHECK(mentions(loading[0].why, "still being carried out"));
     CHECK(restore_next_steps(true, false).empty());
     CHECK(restore_next_steps(false, true).empty());
 }

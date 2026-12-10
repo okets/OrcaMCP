@@ -81,40 +81,43 @@ Decline decline_answer(bool has_cancel_button, bool has_no_button, bool no_butto
 bool closing_dialogs_to_quit();
 void set_closing_dialogs_to_quit(bool closing);
 
-// The startup "restore unsaved items?" prompt is open while one of these lives. `answer_yes` gives
-// the prompt its Yes, as a click does (restore_unsaved_items).
+// The startup "restore unsaved items?" prompt is open while one of these lives. `answer` gives the
+// prompt its Yes (true) or its No (false), as a click does (restore_unsaved_items).
 class RestorePromptOpen
 {
 public:
-    explicit RestorePromptOpen(std::function<void()> answer_yes = {});
+    explicit RestorePromptOpen(std::function<void(bool restore)> answer = {});
     ~RestorePromptOpen();
     RestorePromptOpen(const RestorePromptOpen&)            = delete;
     RestorePromptOpen& operator=(const RestorePromptOpen&) = delete;
 };
 bool restore_prompt_open();
 
-// restore_unsaved_items: gives the open restore prompt its Yes, and remembers that an agent did, so
-// the prompt's handler restores with dialogs suppressed and reports here. False when no prompt can
-// be answered. Main thread only, as the prompt is.
-bool answer_restore_prompt();
-// Whether the prompt's Yes came from answer_restore_prompt; the handler asks once it has its answer.
+// restore_unsaved_items: gives the open restore prompt its Yes (`restore`) or its No, and remembers that
+// an agent did, so the prompt's handler goes on with dialogs suppressed and reports here. False when no
+// prompt can be answered. Main thread only, as the prompt is.
+bool answer_restore_prompt(bool restore);
+// Whether the prompt's answer came from answer_restore_prompt; the handler asks once it has it.
 bool restore_answered_by_agent();
-// What the restore an agent asked for left: the handler notes it once the project has loaded.
+// What the agent's answer left: the handler notes it once the backup has loaded (restored), or once the
+// No has deleted it (backup_deleted: false when the app kept it, as for a backup another instance holds).
 struct AgentRestore
 {
     std::vector<std::string> notices;
     std::vector<std::string> errors;
+    bool                     restored       = false;
+    bool                     backup_deleted = false;
 };
 void                        note_agent_restore_done(AgentRestore restore);
-// The restore an agent asked for, once it has finished: taken once.
+// The agent's answer, once the handler has carried it out: taken once.
 std::optional<AgentRestore> take_agent_restore();
 
-// Why restore_unsaved_items cannot answer: no prompt is open, or (`restoring`) the restore it asked for
-// is still loading. nullopt while the prompt waits.
+// Why restore_unsaved_items cannot answer: no prompt is open, or (`restoring`) the answer it gave is still
+// being carried out. nullopt while the prompt waits.
 std::optional<std::string> restore_refusal(bool prompt_open, bool restoring);
 
-// restore_unsaved_items' answer. `restore` is what the restore left, or nullopt while it is still loading
-// past the call's wait (`quitting`: the app began quitting meanwhile). `objects` and `plates` are the
+// restore_unsaved_items' answer. `restore` is what its answer left, or nullopt while it is still being
+// carried out past the call's wait (`quitting`: the app began quitting meanwhile). `objects` and `plates` are the
 // scene's after it, `project_file` the file the restored project is named after ("" for none).
 nlohmann::json restore_answer(const std::optional<AgentRestore>& restore, bool quitting, size_t objects, size_t plates,
                               const std::string& project_file);

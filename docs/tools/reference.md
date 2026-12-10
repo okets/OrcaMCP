@@ -484,7 +484,7 @@ the end of it reads `done`; `plates_sliced` / `plates` say which plates have a r
 Create a new empty project. Unsaved project changes are discarded without asking. A running slice is cancelled first (see `quit_app` for how long that can
 take). Refused while the startup "restore unsaved items?" prompt waits (`get_scene_info`'s
 `open_dialogs`): the new project would take over the app's record of the backup that prompt offers,
-and a later launch would not offer it again. `restore_unsaved_items` restores it; `quit_app` keeps it for the next launch. An
+and a later launch would not offer it again. Answer the prompt with `restore_unsaved_items`, or `quit_app`, which keeps the backup for the next launch. An
 error dialog the app raised on the way is listed in `error_messages`; the call is `success` whenever
 the new project was started.
 
@@ -503,26 +503,31 @@ Generic PLA does not list, and a multi-tool printer copied it to every slot).
 ---
 
 ### restore_unsaved_items
-Answer Yes to the startup prompt "Previously unsaved items have been detected. Do you want to restore
-them?" (`get_scene_info`'s `open_dialogs` shows it as `"OrcaMCP - Restore"`; the app asks after a session
-ended unexpectedly): the backup loads as the project, as the prompt's Yes loads it, with dialogs suppressed.
-The call waits for the load, within the same cap as the UI-job tools.
+Answer the startup prompt "Previously unsaved items have been detected. Do you want to restore them?"
+(`get_scene_info`'s `open_dialogs` shows it as `"OrcaMCP - Restore"`; the app asks after a session ended
+unexpectedly), as a click does, with dialogs suppressed. The call waits for the answer to be carried out,
+within the same cap as the UI-job tools.
 
-There is no tool for the prompt's No, which deletes the backup. To keep the restored items apart from your
-work, restore them, save them with `export_3mf`, then call `new_project` or `load_project`. `quit_app`
-closes the prompt unanswered and keeps the backup, so the next launch asks again.
+`restore: true` is the prompt's Yes: the backup loads as the project. `restore: false` is its No: the backup
+is deleted for good, as the app's No deletes it. The items are the user's work: decide from what the user
+asked, and when you cannot tell, ask them before answering. `quit_app` leaves the prompt unanswered and
+keeps the backup, so the next launch asks again.
 
-**Parameters:** None
+**Parameters:**
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `restore` | boolean | Yes | `true`: restore the unsaved items (Yes). `false`: delete their backup (No) |
 
-**Returns:** `objects` and `plates` (the scene after the restore) and `project_file` (the file the restored
-project is named after, or `null`: `save_project` with no path would overwrite that file). Errors the load
-raised are in `error_messages`; a restore that brought back no objects is an error with their words. Past the
-wait: `status: "restore_started"`, `finished: false`, and a `get_scene_info` next step. Refused when no
-restore prompt is open, and while a restore this tool started is still loading.
+**Returns:** `restored`. After a Yes, `objects` and `plates` (the scene after the restore) and `project_file`
+(the file the restored project is named after, or `null`: `save_project` with no path would overwrite that
+file); errors the load raised are in `error_messages`, and a restore that brought back no objects is an error
+with their words. After a No, `backup_deleted` (`false` when the app kept it, as for a backup another instance
+holds). Past the wait: `status: "restore_started"`, `finished: false`, and a `get_scene_info` next step.
+Refused when no restore prompt is open, and while the answer this tool gave is still being carried out.
 
 **Example:**
 ```json
-{"name": "restore_unsaved_items", "arguments": {}}
+{"name": "restore_unsaved_items", "arguments": {"restore": true}}
 ```
 
 ---
@@ -5058,7 +5063,7 @@ nothing to suggest has no `next_steps`.
 | `order_objects` | `get_scene_info` | the order changed (`changed: true`): read the plates' new object ids and order |
 | `export_gcode` | `wait_for_slice` | `export_started`: the file is still being written, past the call's own wait |
 | `cancel_slice` | `wait_for_slice` | the cancelled slice is still stopping: its completion is not taken in yet |
-| `restore_unsaved_items` | `get_scene_info` | the restore is still loading past the call's wait |
+| `restore_unsaved_items` | `get_scene_info` | its answer is still being carried out past the call's wait |
 | `add_layer_gcode`, `delete_layer_gcode` | `slice_all` | the call changed the plate's layer G-code, so it lost its slice |
 | `show_view` | `wait_for_slice` | switching to the Preview tab started a slice of the selected plate |
 | `render_plate_view`, on each view whose `uniform_image` is true (beside its `hint`) | `get_scene_info` | nothing printable on that plate was drawn |
