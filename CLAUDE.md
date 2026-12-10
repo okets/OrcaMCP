@@ -1475,6 +1475,7 @@ echo "CH Plater::rename_plate's refresh after the name is inline, which MCP's se
 echo "CI upstream's bundled Python finder is file-private, which ours declares in BundledPython.hpp for MCP's Connect (a move: 0 = expected, keep ours) / upstream still ships the runtime (non-zero = expected; 0 = Connect has no Python to name): $(U src/slic3r/plugin/PythonInterpreter.cpp | grep -c 'BundledPython.hpp') / $(U src/CMakeLists.txt | grep -c 'Copying Python runtime into the build tree')"
 echo "CK upstream's MCP server defaults to a port in OrcaMCP's 13618-13627 (a change: 13628 expected in ours; upstream's value): $(U src/slic3r/GUI/Mcp/McpOptions.hpp | grep -o 'kDefaultPort = [0-9]*')"
 echo "CL upstream's Flashforge models carry generated model ids, which Flashforge firmware refuses in a sliced file (E0169, upstream issue #18200; 0 = bug: keep ours): $(U "resources/profiles/Flashforge/machine/Flashforge Creator 5 Pro.json" | grep -c '"model_id": "Flashforge-Creator-5-Pro"')"
+echo "CM the second bridge layer clips each island above a bridge with every bridge and top surface of the layer, quadratic in the islands (1 = bug: keep ours): $(U src/libslic3r/PrintObject.cpp | grep -c 'intersection_ex(p_up, polygons_bridge')"
 ```
 
 Items M and N: upstream's `HttpServer::stop` closes every connection at once, so a reply still being
@@ -2255,6 +2256,16 @@ rest; bundle 02.04.00.16) and exempts Flashforge from the generated-id rule as B
 non-zero, upstream restored the ids: take its files and its exemption, drop ours, and re-run
 `python3 -m unittest discover -s scripts/tests -t scripts -p 'test_model_id.py'`. While it is 0, every
 upstream bump of `Flashforge.json` conflicts with ours: keep the higher version, and keep the ids.
+
+Item CM: with `enable_extra_bridge_layer` on, `PrintObject::detect_surfaces_type` builds the second bridge layer by
+clipping every stInternal surface of the layer above a bridge with all the layer's bridges, and the result with all its
+top surfaces (`intersection_ex(p_up, polygons_bridge)`, `diff_ex(overlap, same_layer_top_expanded)`): Clipper calls over the
+whole layer, once per island. A flag base of 4,509 hexagons sat for 40-90 minutes at 25%, "Generating infill regions"
+(2026-12-10). Ours moves the loop body, unchanged, into `split_second_bridge_layer` (`ExtraBridgeLayer.cpp`), which gives
+each island only the bridges and top surfaces whose box overlaps its own, inflated past the safety offset: exact, since a
+farther polygon cannot reach it and a hole's box lies inside its contour's. That plate now slices in 55 s. On a 0, upstream
+changed that code: compare, and re-run `libslic3r_tests "[ExtraBridgeLayer]"` (same surfaces as the old body, and time in
+proportion to the islands) and `fff_print_tests "[InternalBridge]"`.
 
 Item I is not a fork patch -- we deliberately carry nothing for it (see
 `docs/superpowers/plans/2026-09-17-next-release-plan.md`, Stage 3). It is here so the sync notices
