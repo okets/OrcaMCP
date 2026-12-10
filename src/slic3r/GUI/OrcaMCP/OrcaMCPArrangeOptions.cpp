@@ -103,6 +103,16 @@ std::optional<std::string> plate_spacing_refusal(const ArrangeOptionsRequest& re
                        "print sequence (set_plate_settings) or use all_plates, which arranges by the global sequence");
 }
 
+std::optional<std::string> arrange_skirt_refusal(const std::string& tool, bool by_object, bool per_object_skirt,
+                                                 double min_skirt_length)
+{
+    if (!by_object || !per_object_skirt || min_skirt_length == 0.)
+        return std::nullopt;
+    return tool + " needs the app's arrange, which is not available when printing by object with a per-object skirt "
+                  "and a skirt minimum extrusion length other than zero. Set min_skirt_length to 0, or change "
+                  "print_sequence or skirt_type (apply_config), then call " + tool + " again";
+}
+
 std::string arrange_print_sequence_name(bool plate_by_object) { return plate_by_object ? "by object" : "by layer"; }
 
 std::vector<std::string> changed_arrange_options(const ArrangeOptions& before, const ArrangeOptions& after)

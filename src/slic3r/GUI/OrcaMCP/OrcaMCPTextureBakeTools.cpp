@@ -845,17 +845,13 @@ nlohmann::json smooth_texture_mesh(const nlohmann::json& params, const PrepareRe
     {
         Plater::TakeSnapshot snapshot(plater, translated_snapshot_name(request), Slic3r::UndoRedo::SnapshotType::GizmoAction);
         owner->texture_displacement_options = used;
-        // Only vertices move: every paint channel still means what it did, so the texture masks are put back as they were.
-        std::optional<Slic3r::TriangleSelector::SavedPainting> saved_painting = owner->save_painting();
-        std::array<Slic3r::TriangleSelector::TriangleSplittingData, Slic3r::TEXTURE_DISPLACEMENT_MAX_LAYERS> saved_texture;
-        for (int i = 0; i < int(Slic3r::TEXTURE_DISPLACEMENT_MAX_LAYERS); ++i)
-            saved_texture[std::size_t(i)] = owner->texture_displacement_facet(i).get_data();
+        // Only vertices move and the triangle list stays, so every paint channel, texture mask and the UV channel
+        // still refer to the same triangles, and set_mesh leaves them all in place, as the panel's Smooth does
+        // (upstream 4c3743fab7). Saving and restoring them remapped the paint by position, losing it where
+        // vertices moved, and dropped the UV channel.
         owner->set_mesh(Slic3r::TriangleMesh(std::move(*smoothed)));
         owner->set_new_unique_id();
         owner->calculate_convex_hull();
-        owner->restore_painting(saved_painting);
-        for (int i = 0; i < int(Slic3r::TEXTURE_DISPLACEMENT_MAX_LAYERS); ++i)
-            owner->texture_displacement_facet(i).set_data(std::move(saved_texture[std::size_t(i)]));
         update_object_list(*plater, *object);
         plater->changed_object(*object);
     }

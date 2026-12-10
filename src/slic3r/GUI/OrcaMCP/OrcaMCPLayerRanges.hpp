@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace Slic3r {
 class DynamicPrintConfig;
@@ -40,6 +41,14 @@ struct LayerRangeRejection
 };
 std::optional<LayerRangeRejection> layer_range_rejection(double layer_height, const LayerHeightLimits& limits,
                                                          bool wrote_layer_height, bool wrote_extruder);
+
+// The settings a range's spiral vase needs (ConfigManipulation's height-range rule, upstream d3fe91aa87): one
+// wall, no top or bottom shell, no sparse infill, no alternate extra wall. The GUI's height-range page writes
+// them as soon as the range's spiral vase is on and the print's own is off; set_object_layer_range writes them
+// into the range the same way. `effective` is the range as it would print: the preset, the object's settings,
+// the range's own. Each key returned with the value it takes; none when the rule does not apply or every one is
+// already so.
+std::vector<std::pair<std::string, std::string>> range_spiral_settings(const DynamicPrintConfig& effective);
 
 // set_object_layer_range's status for a call that gave `given` settings and wrote `applied` of them:
 // success when it wrote them all, partial when some, error when none -- a call that gave none too,

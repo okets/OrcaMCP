@@ -113,3 +113,29 @@ TEST_CASE("a range write is refused for the key that makes its height unprintabl
     // A height this call set neither way (stored before) is not this call's to refuse.
     CHECK_FALSE(layer_range_rejection(0.5, fine, false, false).has_value());
 }
+
+TEST_CASE("A spiral vase range gets one wall, no shells and no infill, as its settings page sets them", "[orcamcp][LayerRanges]")
+{
+    DynamicPrintConfig effective = DynamicPrintConfig::full_print_config();
+    effective.set_deserialize_strict("wall_loops", "3");
+    effective.set_deserialize_strict("sparse_infill_density", "15%");
+
+    // Off: nothing to set.
+    effective.set_deserialize_strict("range_spiral_mode", "0");
+    CHECK(range_spiral_settings(effective).empty());
+
+    effective.set_deserialize_strict("range_spiral_mode", "1");
+    const auto settings = range_spiral_settings(effective);
+    REQUIRE(settings.size() == 5);
+    CHECK(settings.front() == std::make_pair(std::string("wall_loops"), std::string("1")));
+
+    // The whole print's spiral vase overrides a range's.
+    effective.set_deserialize_strict("spiral_mode", "1");
+    CHECK(range_spiral_settings(effective).empty());
+
+    // Already set: nothing more.
+    effective.set_deserialize_strict("spiral_mode", "0");
+    for (const auto& [key, value] : settings)
+        effective.set_deserialize_strict(key, value);
+    CHECK(range_spiral_settings(effective).empty());
+}

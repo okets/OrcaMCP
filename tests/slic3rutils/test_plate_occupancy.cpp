@@ -130,6 +130,18 @@ TEST_CASE("the tower position range matches the clamp the estimator applies", "[
     CHECK_THAT(r.max_y, WithinAbs(209.0, 1e-9));
 }
 
+TEST_CASE("a bed with a centred origin moves the tower's range with the bed", "[plate_occupancy]")
+{
+    // A 256 x 256 bed whose origin is its centre starts at -128 in the frame wipe_tower_x / wipe_tower_y are
+    // measured in, as estimate_wipe_tower_polygon now measures it: every bound moves by that much.
+    const PrimeTowerRange r = prime_tower_position_range(256, 256, 60, 40, 1.0 + 3.0, 3.0, -128.0, -128.0);
+    CHECK(r.fits);
+    CHECK_THAT(r.min_x, WithinAbs(-124.0, 1e-9));
+    CHECK_THAT(r.max_x, WithinAbs(61.0, 1e-9));
+    CHECK_THAT(r.min_y, WithinAbs(-124.0, 1e-9));
+    CHECK_THAT(r.max_y, WithinAbs(81.0, 1e-9));
+}
+
 TEST_CASE("a tower too big for the plate reports that it does not fit", "[plate_occupancy]")
 {
     const PrimeTowerRange r = prime_tower_position_range(180, 180, 200, 40, 1.0, 0.0);

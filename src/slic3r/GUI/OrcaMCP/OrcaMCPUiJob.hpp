@@ -4,6 +4,7 @@
 #include <chrono>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <nlohmann/json.hpp>
 
@@ -166,6 +167,9 @@ nlohmann::json object_id_changes(const std::vector<ObjectID>& before, const Mode
 // arrange's every plate; a fill reads neither: it fills the selected instance's plate) -- with the job
 // wrapped so its end is reported. A fill's finalize starts the plate's arrange (Plater::arrange), under
 // no undo step of its own: the call's one step undoes both. The caller has checked the UI worker is idle.
+// arrange_skirt_refusal for the settings the app's arrange reads now (the current plate's print).
+std::optional<std::string> arrange_refusal_now(Plater& plater, const std::string& tool);
+
 std::shared_ptr<UiJobOutcome> start_ui_job(Plater& plater, UiJobKind kind, int prepare_state, bool take_snapshot = true);
 
 // An object's instance transforms before a job, by the object's id, so its placement can be found

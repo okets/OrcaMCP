@@ -51,13 +51,14 @@ bool footprints_overlap(const BoundingBoxf& a, const BoundingBoxf& b)
 
 PrimeTowerRange prime_tower_position_range(double plate_width, double plate_depth,
                                            double tower_width, double tower_depth,
-                                           double margin, double brim_width)
+                                           double margin, double brim_width,
+                                           double bed_x, double bed_y)
 {
     PrimeTowerRange range;
-    range.min_x = margin;
-    range.min_y = margin;
-    range.max_x = plate_width - tower_width - margin - brim_width;
-    range.max_y = plate_depth - tower_depth - margin - brim_width;
+    range.min_x = bed_x + margin;
+    range.min_y = bed_y + margin;
+    range.max_x = bed_x + plate_width - tower_width - margin - brim_width;
+    range.max_y = bed_y + plate_depth - tower_depth - margin - brim_width;
     range.fits  = range.max_x >= range.min_x && range.max_y >= range.min_y;
     return range;
 }

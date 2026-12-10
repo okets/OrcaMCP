@@ -56,8 +56,9 @@ bool footprints_overlap(const BoundingBoxf& a, const BoundingBoxf& b);
 // ---- Where the prime tower may stand ----------------------------------------------------------
 
 // The range PartPlate::estimate_wipe_tower_polygon clamps the stored wipe_tower_x / wipe_tower_y
-// into, in PLATE-LOCAL millimetres (0,0 is the plate's front-left corner, which is what those two
-// config keys are measured from). Reproduced here rather than re-derived, so a position this says
+// into, in PLATE-LOCAL millimetres, the printer's frame those two config keys are measured in. A bed
+// with a centred origin starts below 0 there: `bed_x` / `bed_y` are where the bed's front-left corner
+// is in that frame (0 for a bed whose origin is that corner), as upstream measures it since ccabc31bdb. Reproduced here rather than re-derived, so a position this says
 // is legal is one the estimator will keep rather than silently move.
 //
 // The two margins are separate because upstream's are: the low edge and the far-edge margin use the
@@ -78,7 +79,8 @@ struct PrimeTowerRange
 
 PrimeTowerRange prime_tower_position_range(double plate_width, double plate_depth,
                                            double tower_width, double tower_depth,
-                                           double margin, double brim_width);
+                                           double margin, double brim_width,
+                                           double bed_x = 0.0, double bed_y = 0.0);
 
 // ---- Will a prime tower be printed on this plate at all? --------------------------------------
 

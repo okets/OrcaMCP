@@ -76,6 +76,12 @@ std::optional<std::string> apply_arrange_options(const ArrangeOptionsRequest& re
 // are read from the global mode's set whichever plate it is, so they stay allowed.
 std::optional<std::string> plate_spacing_refusal(const ArrangeOptionsRequest& request, bool plate_same_as_global);
 
+// Why an arrange cannot run, as Plater::arrange refuses it (upstream d01410d54e): printing by object with
+// a per-object skirt whose minimum extrusion length is not zero, where the skirt's loop count depends on
+// each object's hull. `tool` is the MCP tool the arrange belongs to.
+std::optional<std::string> arrange_skirt_refusal(const std::string& tool, bool by_object, bool per_object_skirt,
+                                                 double min_skirt_length);
+
 // "by object" or "by layer": the print sequence a plate's arrange runs with (its own, as
 // init_arrange_params takes it), which the answer reports beside the options' set.
 std::string arrange_print_sequence_name(bool plate_by_object);

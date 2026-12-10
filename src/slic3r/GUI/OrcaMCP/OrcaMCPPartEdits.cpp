@@ -591,6 +591,11 @@ std::optional<std::string> setting_key_refusal(const std::string& key, SettingsH
             return std::nullopt;
         return std::string("extruder: a part's filament is set with set_object_filament and volume_id");
     }
+    // A region setting the app offers only on a height range (TabPrintLayer's Special mode group), which
+    // ConfigManipulation completes with its wall, shell and infill values there alone.
+    if (key.rfind("range_spiral_", 0) == 0)
+        return key + " is set on a height range only, as the object list offers it: set_object_layer_range sets it "
+                     "(with the wall, shell and infill values a spiral range needs)";
     if (region_setting_keys().count(key) > 0)
         return std::nullopt;
     if (object_setting_keys().count(key) > 0) {

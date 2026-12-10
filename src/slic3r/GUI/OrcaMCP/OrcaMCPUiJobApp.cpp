@@ -2,6 +2,7 @@
 // placement they left.
 #include "OrcaMCPUiJob.hpp"
 #include "OrcaMCPCommon.hpp"
+#include "OrcaMCPArrangeOptions.hpp"
 
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/I18N.hpp"
@@ -68,6 +69,13 @@ std::unique_ptr<Job> job_of(Plater& plater, UiJobKind kind)
 }
 
 } // namespace
+
+std::optional<std::string> arrange_refusal_now(Plater& plater, const std::string& tool)
+{
+    const PrintConfig& config = plater.get_partplate_list().get_current_fff_print().config();
+    return arrange_skirt_refusal(tool, config.print_sequence.value == PrintSequence::ByObject,
+                                 config.skirt_type.value == SkirtType::stPerObject, config.min_skirt_length.value);
+}
 
 std::shared_ptr<UiJobOutcome> start_ui_job(Plater& plater, UiJobKind kind, int prepare_state, bool take_snapshot)
 {

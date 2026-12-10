@@ -788,6 +788,11 @@ Arrange the objects on a plate, as the plate's own **Arrange** icon does, or on 
 The options are the arrange menu's, and are saved as the menu saves them: the app config's `arrange`
 section, spacing and auto-rotate per print sequence (by layer, by object), align to Y in memory only.
 Every later arrange uses them -- the GUI's, `clone_object`'s, `fill_bed_with_instances`'.
+
+Printing by object with a per-object skirt (`skirt_type: per_object`) and a `min_skirt_length` other than
+0, the app's arrange is not available (upstream d01410d54e: the skirt's loop count depends on each
+object's hull), and `arrange_objects`, `clone_object` and `fill_bed_with_instances` are refused before
+anything changes, naming the settings to change.
 `arrange_options` reports the ones in force, with `for_print_sequence`, and `options_changed` which
 this call changed; `for_print_sequence` names the set the options belong to, which is the global
 print sequence's (the arrange reads them there). A plate-scoped arrange (and a bed fill) runs with
@@ -2829,6 +2834,13 @@ does not move its ranges.
 }
 ```
 
+A range with `range_spiral_mode` on prints as a spiral vase band (unless the whole print's `spiral_mode`
+is on, which wins). As the range's settings page does, the call then sets what such a band needs --
+`wall_loops` 1, `top_shell_layers` 0, `bottom_shell_layers` 0, `sparse_infill_density` 0%,
+`alternate_extra_wall` off -- whatever the call gave for them, and lists them in
+`spiral_settings_applied` (`[{key, value}]`). The `range_spiral_*` settings are taken by a range only:
+`set_object_config` refuses them, as the object list offers them on a height range alone.
+
 **Lists and failures:** the same shape as `apply_config` and `set_object_config`, with two
 differences — a layer range reports no `duplicate_keys`, and a call where nothing applied returns
 `status: "error"` — otherwise a list-typed key takes
@@ -3535,7 +3547,7 @@ back the view its Slice button's event changes.
 **Parameters:**
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `tab` | string | No | `prepare` (the 3D view), `preview` (the sliced G-code), `device`, `home`, `project`, `calibration`, `multi_device`, or `device_web` in printer-agents mode -- as the window has them now |
+| `tab` | string | No | `prepare` (the 3D view), `preview` (the sliced G-code), `device`, `home`, `project`, `calibration`, or `multi_device` -- as the window has them now (a printer's web interface is a page of `device`) |
 | `camera` | string | No | A View menu view: `default` (Default View: the plate from the front, zoomed to the bed), `iso`, `top`, `bottom`, `front`, `back` (the menu's Rear), `left`, `right` |
 | `zoom_to` | string | No | Fit the view to the current `plate`, the `bed` or every object (`objects`) |
 | `object_id` | integer | No | Select that object, as a click on its row does, and zoom to it (Prepare only, as the object list's double-click) |
@@ -3603,7 +3615,7 @@ Add a physical filament slot, as the sidebar's **+** button does (`Sidebar::add_
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `color` | string | No | The slot's colour on the plate, `#RRGGBB`. Default: the sidebar's next colour, as the button takes |
-| `preset` | string | No | A filament preset for the slot (compatible with the selected printer). Default: the last slot's, as the button gives it |
+| `preset` | string | No | A filament preset for the slot (compatible with the selected printer). Default: the last physical slot's (a mixed slot's preset is never copied), as the button gives it |
 
 The new slot goes after the last physical slot: mixed slots, which sit at the end, move up one, and so
 does everything that names one -- objects, parts, painted facets, layer ranges, the per-feature filaments

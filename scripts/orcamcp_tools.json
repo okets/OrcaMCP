@@ -82,7 +82,7 @@
   "server_tools": [
     {
       "category": "Filaments & colour",
-      "description": "Add a physical filament slot, as the sidebar's + button does: after the last physical slot (mixed slots move up one, and so does everything that names one: objects, parts, paint, layer ranges, feature filaments, tool changes), with the preset the + button gives it (the last slot's) unless preset names another, and the sidebar's next colour unless color gives one. It works on every printer, as the sidebar's + button now does; on a printer that maps a slot's number to its tool, check the slots still match the printer's physical tools. Answers slot (the new slot's number), preset, color, renumbered ({from, to} for moved mixed slots) and filaments. Every plate loses its slice. Not an undo step, as in the app, and undo does not reverse it: with mixed slots renumbered, an undo right after brings back the objects' old slot numbers while the slots stay, putting objects on the wrong slots (undo_warning says so when it applies; delete_filament_slot takes a slot away). Then give it objects with set_object_filament or paint_object, or another preset with select_preset {type: filament, slot}. Refused while slicing or while a job runs.",
+      "description": "Add a physical filament slot, as the sidebar's + button does: after the last physical slot (mixed slots move up one, and so does everything that names one: objects, parts, paint, layer ranges, feature filaments, tool changes), with the preset the + button gives it (the last physical slot's) unless preset names another, and the sidebar's next colour unless color gives one. It works on every printer, as the sidebar's + button now does; on a printer that maps a slot's number to its tool, check the slots still match the printer's physical tools. Answers slot (the new slot's number), preset, color, renumbered ({from, to} for moved mixed slots) and filaments. Every plate loses its slice. Not an undo step, as in the app, and undo does not reverse it: with mixed slots renumbered, an undo right after brings back the objects' old slot numbers while the slots stay, putting objects on the wrong slots (undo_warning says so when it applies; delete_filament_slot takes a slot away). Then give it objects with set_object_filament or paint_object, or another preset with select_preset {type: filament, slot}. Refused while slicing or while a job runs.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -91,7 +91,7 @@
             "type": "string"
           },
           "preset": {
-            "description": "A filament preset for the slot (get_presets type filament). Default: the last slot's, as the + button gives it.",
+            "description": "A filament preset for the slot (get_presets type filament). Default: the last physical slot's, as the + button gives it.",
             "type": "string"
           }
         },
@@ -4205,7 +4205,7 @@
     },
     {
       "category": "Layer Ranges",
-      "description": "Set settings for a Z height range. z_min/z_max are measured from the object's own base, not from the bed, so they equal plate Z only while the object sits on the bed -- moving the object up does not move its ranges. A range always has a layer_height and an extruder, as the GUI's object list gives it: the object's own (its layer_height, else the process preset's, within what the nozzle of the extruder printing the range prints; extruder 0, the object's) unless settings give one. The range as stored must print on that nozzle: a layer_height outside the printer's min_layer_height..max_layer_height for the extruder that prints the range (its own, else the object's) is rejected, and so is an extruder whose nozzle cannot print the range's height (rejected_values). A call that applies nothing, or gives no settings, is an error and leaves the ranges as they were.",
+      "description": "Set settings for a Z height range. z_min/z_max are measured from the object's own base, not from the bed, so they equal plate Z only while the object sits on the bed -- moving the object up does not move its ranges. A range always has a layer_height and an extruder, as the GUI's object list gives it: the object's own (its layer_height, else the process preset's, within what the nozzle of the extruder printing the range prints; extruder 0, the object's) unless settings give one. The range as stored must print on that nozzle: a layer_height outside the printer's min_layer_height..max_layer_height for the extruder that prints the range (its own, else the object's) is rejected, and so is an extruder whose nozzle cannot print the range's height (rejected_values). A call that applies nothing, or gives no settings, is an error and leaves the ranges as they were. A range with range_spiral_mode on (and spiral_mode off) is printed as a spiral vase band: it gets one wall, no top or bottom shells, no infill and no alternate extra wall, as the range's settings page sets them (spiral_settings_applied lists what was set). range_spiral_* settings are taken by a range only, never by set_object_config.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -5005,13 +5005,12 @@
             "type": "integer"
           },
           "tab": {
-            "description": "The tab to show: prepare (the 3D view), preview (the sliced G-code), device, home, project, calibration or multi_device; device_web in printer-agents mode",
+            "description": "The tab to show: prepare (the 3D view), preview (the sliced G-code), device, home, project, calibration or multi_device. A printer's web interface is a page of the device tab",
             "enum": [
               "home",
               "prepare",
               "preview",
               "device",
-              "device_web",
               "multi_device",
               "project",
               "calibration"

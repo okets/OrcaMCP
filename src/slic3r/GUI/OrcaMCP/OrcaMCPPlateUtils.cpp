@@ -2066,7 +2066,9 @@ PrimeTowerState OrcaMCPPlateUtils::GetPrimeTowerState(int plate_index, const Dyn
     if (const auto* opt = full_config.option<ConfigOptionFloat>("prime_tower_brim_width")) raw_brim = opt->value;
     state.legal_range = OrcaMCP::prime_tower_position_range(state.plate_size.x(), state.plate_size.y(),
                                                             wt_size.x(), wt_size.y(),
-                                                            WIPE_TOWER_MARGIN + raw_brim, state.brim_width);
+                                                            WIPE_TOWER_MARGIN + raw_brim, state.brim_width,
+                                                            plate->get_bounding_box().min.x() - plate->get_origin().x(),
+                                                            plate->get_bounding_box().min.y() - plate->get_origin().y());
     return state;
 }
 

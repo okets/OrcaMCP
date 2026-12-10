@@ -189,7 +189,7 @@ void Slic3r::GUI::OrcaMCPServer::register_view_tools()
             {{"type", "string"},
              {"enum", tab_names()},
              {"description", "The tab to show: prepare (the 3D view), preview (the sliced G-code), device, home, project, calibration or "
-                             "multi_device; device_web in printer-agents mode"}}},
+                             "multi_device. A printer's web interface is a page of the device tab"}}},
            {"camera", {{"type", "string"}, {"enum", camera_names()}, {"description", "A View menu view: default (and zoom to the bed), iso, top, bottom, front, back, left, right"}}},
            {"zoom_to", {{"type", "string"}, {"enum", {"plate", "bed", "objects"}}, {"description", "Fit the view to the current plate, the bed or every object"}}},
            {"object_id", {{"type", "integer"}, {"minimum", 0}, {"description", "Select this object and zoom to it (Prepare only)"}}}}}},

@@ -75,3 +75,31 @@ LayerRangeWriteStatus layer_range_write_status(size_t given, size_t applied)
 }
 
 }}} // namespace Slic3r::GUI::OrcaMCP
+
+namespace Slic3r { namespace GUI { namespace OrcaMCP {
+
+std::vector<std::pair<std::string, std::string>> range_spiral_settings(const DynamicPrintConfig& effective)
+{
+    const auto flag = [&effective](const char* key) {
+        const auto* option = effective.option<ConfigOptionBool>(key);
+        return option != nullptr && option->value;
+    };
+    const auto integer = [&effective](const char* key) {
+        const auto* option = effective.option<ConfigOptionInt>(key);
+        return option != nullptr ? option->value : -1;
+    };
+    const auto* density = effective.option<ConfigOptionPercent>("sparse_infill_density");
+    if (flag("spiral_mode") || !flag("range_spiral_mode"))
+        return {};
+    if (integer("wall_loops") == 1 && integer("top_shell_layers") == 0 && density != nullptr && density->value == 0. &&
+        integer("bottom_shell_layers") == 0 && !flag("alternate_extra_wall"))
+        return {};
+    // All five, as the GUI writes them.
+    return {{"wall_loops", "1"},
+            {"top_shell_layers", "0"},
+            {"sparse_infill_density", "0%"},
+            {"bottom_shell_layers", "0"},
+            {"alternate_extra_wall", "0"}};
+}
+
+}}} // namespace Slic3r::GUI::OrcaMCP

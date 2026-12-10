@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "mesh_fixtures.hpp"
 #include "slic3r/GUI/GUI_ObjectList.hpp"
@@ -528,6 +529,14 @@ TEST_CASE("An object takes object and region settings, a part region settings on
         CHECK(mentions(setting_key_refusal(key, SettingsHolder::object), "apply_config"));
         CHECK(mentions(setting_key_refusal(key, SettingsHolder::part), "apply_config"));
     }
+}
+
+TEST_CASE("A range spiral setting is taken by a height range only", "[PartEdits][orcamcp]")
+{
+    const std::string key = GENERATE("range_spiral_mode", "range_spiral_mode_smooth", "range_spiral_finishing_flow_ratio");
+    INFO(key);
+    CHECK(mentions(setting_key_refusal(key, SettingsHolder::object), "set_object_layer_range"));
+    CHECK(mentions(setting_key_refusal(key, SettingsHolder::part), "set_object_layer_range"));
 }
 
 TEST_CASE("A negative volume, a blocker and an enforcer take no settings", "[PartEdits][orcamcp]")

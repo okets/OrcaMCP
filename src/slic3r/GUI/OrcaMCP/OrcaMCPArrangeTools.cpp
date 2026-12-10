@@ -519,6 +519,8 @@ nlohmann::json start_fill_bed(const nlohmann::json& params, const ArrangeOptions
         return error_response(*refusal);
     if (!plater->get_ui_job_worker().is_idle())
         return error_response(ui_job_busy_message("fill_bed_with_instances"));
+    if (const auto refusal = arrange_refusal_now(*plater, "fill_bed_with_instances"))
+        return error_response(*refusal);
     if (const auto refusal = instance_edit_refusal(object_id, *object, cut_siblings(plater->model(), object_id), "fill_bed_with_instances"))
         return error_response(*refusal);
     GUI::PartPlateList& plates = plater->get_partplate_list();
@@ -625,6 +627,8 @@ nlohmann::json arrange_objects(const nlohmann::json& params)
         Plater* plater = wxGetApp().plater();
         if (!plater->get_ui_job_worker().is_idle())
             return error_response(ui_job_busy_message("arrange_objects"));
+        if (const auto refusal = arrange_refusal_now(*plater, "arrange_objects"))
+            return error_response(*refusal);
         if (plater->model().objects.empty())
             return error_response("The scene has no objects to arrange");
         GUI::PartPlateList& plates = plater->get_partplate_list();

@@ -14,7 +14,7 @@ const std::vector<std::pair<std::string, std::string>>& tab_table()
 {
     static const std::vector<std::pair<std::string, std::string>> table = {
         {"home", "home"},         {"prepare", "prepare"},         {"preview", "preview"},         {"device", "monitor"},
-        {"device_web", "monitor_web"}, {"multi_device", "multi_device"}, {"project", "project"}, {"calibration", "calibration"},
+        {"multi_device", "multi_device"}, {"project", "project"}, {"calibration", "calibration"},
     };
     return table;
 }

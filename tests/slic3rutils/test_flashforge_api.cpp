@@ -326,7 +326,7 @@ TEST_CASE("flashforge_status_to_bambu_payload maps the whole Creator 5 Pro detai
     CHECK(p["lights_report"][0]["mode"] == "on");
 
     // Never an `ipcam` block, even though this fixture has a camera URL: it would arm the Bambu
-    // RTSP player against an HTTP MJPEG stream. The camera is exposed through the Device (Web) tab.
+    // RTSP player against an HTTP MJPEG stream. The camera is exposed through our own Device console page.
     CHECK_FALSE(p.contains("ipcam"));
 
     // Present so the push is not logged as a malformed command reply, and outside the studio

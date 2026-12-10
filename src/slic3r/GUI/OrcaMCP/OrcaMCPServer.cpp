@@ -2851,7 +2851,10 @@ void OrcaMCPServer::register_builtin_tools()
         "the printer's min_layer_height..max_layer_height for the extruder that prints the range (its own, "
         "else the object's) is rejected, and so is an extruder whose nozzle cannot print the range's height "
         "(rejected_values). A call that applies nothing, or gives no settings, is an error and leaves the "
-        "ranges as they were.",
+        "ranges as they were. A range with range_spiral_mode on (and spiral_mode off) is printed as a spiral vase "
+        "band: it gets one wall, no top or bottom shells, no infill and no alternate extra wall, as the range's "
+        "settings page sets them (spiral_settings_applied lists what was set). range_spiral_* settings are taken "
+        "by a range only, never by set_object_config.",
         {
             {"type", "object"},
             {"properties", {
@@ -2976,6 +2979,23 @@ void OrcaMCPServer::register_builtin_tools()
                 };
                 ModelConfig updated = range_as_stored();
 
+                // A spiral vase range gets the wall, shell and infill values it needs, as the range's settings
+                // page sets them (ConfigManipulation::update_print_fff_config): one wall, no shells, no infill,
+                // no alternate extra wall. Read on the settings that print the range: the print's, the
+                // object's, the range's.
+                nlohmann::json spiral_applied = nlohmann::json::array();
+                if (!applied_keys.empty()) {
+                    DynamicPrintConfig effective = active;
+                    effective.apply(obj->config.get(), true);
+                    effective.apply(updated.get(), true);
+                    for (const auto& [key, value] : range_spiral_settings(effective)) {
+                        written.set_deserialize(key, value, context);
+                        spiral_applied.push_back({{"key", key}, {"value", value}});
+                    }
+                    if (!spiral_applied.empty())
+                        updated = range_as_stored();
+                }
+
                 // A height the nozzle cannot print is refused, as the object list's range editor refuses
                 // it (ObjectList::edit_layer_range), against the extruder that prints the range: its own,
                 // else the object's. The key refused is the one that caused it -- the height this call set,
@@ -3026,6 +3046,8 @@ void OrcaMCPServer::register_builtin_tools()
                 };
                 if (!written_status.message.empty())
                     response["message"] = written_status.message;
+                if (!spiral_applied.empty() && !applied_keys.empty())
+                    response["spiral_settings_applied"] = spiral_applied;
                 return response;
             });
         }
@@ -5546,6 +5568,8 @@ void OrcaMCPServer::register_builtin_tools()
                 // Before anything is copied: the copies are placed by an arrange, which cannot start now.
                 if (!plater->get_ui_job_worker().is_idle())
                     return error_response(ui_job_busy_message("clone_object"));
+                if (const auto refusal = arrange_refusal_now(*plater, "clone_object"))
+                    return error_response(*refusal);
 
                 // Determine source and destination plates
                 PartPlateList& plate_list = plater->get_partplate_list();

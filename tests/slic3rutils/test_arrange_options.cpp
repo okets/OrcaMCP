@@ -165,3 +165,14 @@ TEST_CASE("The print sequence an arrange ran with is named as the plate has it",
     CHECK(arrange_print_sequence_name(true) == "by object");
     CHECK(arrange_print_sequence_name(false) == "by layer");
 }
+
+TEST_CASE("An arrange is refused by object with a per-object skirt of a minimum length, as the app's", "[ArrangeOptions][orcamcp]")
+{
+    const auto refusal = arrange_skirt_refusal("arrange_objects", true, true, 5.0);
+    REQUIRE(refusal);
+    CHECK(refusal->find("min_skirt_length") != std::string::npos);
+    CHECK(refusal->find("call arrange_objects again") != std::string::npos);
+    CHECK_FALSE(arrange_skirt_refusal("arrange_objects", false, true, 5.0));
+    CHECK_FALSE(arrange_skirt_refusal("arrange_objects", true, false, 5.0));
+    CHECK_FALSE(arrange_skirt_refusal("arrange_objects", true, true, 0.0));
+}
