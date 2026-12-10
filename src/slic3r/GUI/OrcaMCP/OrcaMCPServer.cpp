@@ -1067,6 +1067,60 @@ void OrcaMCPServer::register_builtin_tools()
         }
     });
 
+    // restore_unsaved_items - the startup "restore unsaved items?" prompt's Yes. The prompt runs a modal loop
+    // every tool call's work runs inside; its Yes ends that loop, and the prompt's handler loads the backup once
+    // this call's work has returned, so the call waits for it on the HTTP thread, as export_gcode does.
+    register_tool({
+        "restore_unsaved_items",
+        ToolCategory::Scene,
+        "Restore a crashed session's items",
+        "Answer Yes to the app's startup prompt \"Previously unsaved items have been detected. Do you want to restore "
+        "them?\" (get_scene_info's open_dialogs shows it; it comes after a session ended unexpectedly): the backup "
+        "loads as the project, as a click on Yes does, with dialogs suppressed. Answers the scene's objects and "
+        "plates after it and project_file, the file it is named after (null for none: save it with export_3mf). "
+        "Refused when no such prompt is open. There is no tool for its No, which deletes the backup: to keep the "
+        "items out of your work, restore them, save them with export_3mf, then call new_project or load_project. "
+        "quit_app closes the prompt unanswered and keeps the backup for the next launch.",
+        {
+            {"type", "object"},
+            {"properties", nlohmann::json::object()}
+        },
+        [](const nlohmann::json&) -> nlohmann::json {
+            const nlohmann::json answered = run_on_main_thread([]() -> nlohmann::json {
+                if (auto refusal = restore_refusal(restore_prompt_open(), restore_answered_by_agent()))
+                    return nlohmann::json{{"status", "error"}, {"message", *refusal}};
+                if (!answer_restore_prompt())
+                    return nlohmann::json{{"status", "error"}, {"message", "the restore prompt could not be answered"}};
+                return nlohmann::json{{"status", "answered"}};
+            });
+            if (answered.value("status", "") != "answered")
+                return answered;
+            std::optional<AgentRestore> restore;
+            const auto restored = [&restore]() {
+                try {
+                    run_on_main_thread([&restore]() -> nlohmann::json {
+                        restore = take_agent_restore();
+                        return nullptr;
+                    });
+                } catch (const McpShuttingDown&) {
+                    return false; // the wait's own quit check answers it
+                }
+                return restore.has_value();
+            };
+            const UiJobWait waited = wait_until(restored, tool_wait_cap(), std::chrono::milliseconds(50), [] { wxWakeUpIdle(); });
+            if (waited == UiJobWait::quitting)
+                return restore_answer(std::nullopt, true, 0, 0, "");
+            return run_on_main_thread([&restore]() -> nlohmann::json {
+                Plater* plater = wxGetApp().plater();
+                nlohmann::json answer = restore_answer(restore, false, plater->model().objects.size(),
+                                                       size_t(plater->get_partplate_list().get_plate_count()),
+                                                       into_u8(plater->get_project_filename(".3mf")));
+                answer["active_warnings"] = get_active_warnings_json(plater);
+                return answer;
+            });
+        }
+    });
+
     // get_server_info - every tool's name and, by section, its summary, generated from this registry on
     // each call, and the documentation sections (OrcaMCPServerInfo.cpp)
     register_tool({

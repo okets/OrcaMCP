@@ -29,7 +29,7 @@ into a call that reports success and changes nothing. See [Error Handling](#erro
 
 | Category | Tools |
 |----------|-------|
-| **Scene** | `get_scene_info`, `new_project`, `load_project`, `save_project`, `export_3mf`, `export_stl` |
+| **Scene** | `get_scene_info`, `new_project`, `load_project`, `restore_unsaved_items`, `save_project`, `export_3mf`, `export_stl` |
 | **Models** | `load_model`, `auto_orient`, `arrange_objects`, `get_object_info`, `get_mesh_health`, `repair_mesh`, `get_object_components`, `rename_object`, `set_object_printable`, `split_object`, `add_primitive_object`, `add_volume`, `set_volume_type`, `assemble_objects`, `merge_parts`, `invalidate_cut_info`, `reload_from_disk`, `replace_volume_with_file` |
 | **Transforms** | `move_object`, `drop_to_bed`, `rotate_object`, `scale_object`, `mirror_object`, `flatten_object`, `clone_object`, `set_instance_count`, `fill_bed_with_instances`, `cut_object`, `delete_object`, `transform_objects` |
 | **Plates** | `add_plate`, `select_plate`, `delete_plate`, `order_objects`, `set_prime_tower_position`, `set_plate_settings` |
@@ -415,7 +415,7 @@ reasons above account for that.
 for both). A
 tool opens one only where its entry says so (`send_to_printer`'s Bambu dialog, or `direct: false`),
 but the user can open one, and after a crash the app starts with its "restore unsaved items?" prompt
-(`"OrcaMCP - Restore"`). Every modal dialog counts, the plain ones too (the flushing-volumes dialog,
+(`"OrcaMCP - Restore"`), which `restore_unsaved_items` answers. Every modal dialog counts, the plain ones too (the flushing-volumes dialog,
 the filament map). Such a dialog waits for the user; tool calls still run while it is open (but see
 `new_project`), and every tool's `active_warnings` carries an `OpenDialog` warning naming it.
 `quit_app` closes the app's own dialogs unanswered.
@@ -484,7 +484,7 @@ the end of it reads `done`; `plates_sliced` / `plates` say which plates have a r
 Create a new empty project. Unsaved project changes are discarded without asking. A running slice is cancelled first (see `quit_app` for how long that can
 take). Refused while the startup "restore unsaved items?" prompt waits (`get_scene_info`'s
 `open_dialogs`): the new project would take over the app's record of the backup that prompt offers,
-and a later launch would not offer it again. Answer the prompt, or `quit_app`, which keeps it. An
+and a later launch would not offer it again. `restore_unsaved_items` restores it; `quit_app` keeps it for the next launch. An
 error dialog the app raised on the way is listed in `error_messages`; the call is `success` whenever
 the new project was started.
 
@@ -498,6 +498,31 @@ Generic PLA does not list, and a multi-tool printer copied it to every slot).
 **Example:**
 ```json
 {"name": "new_project", "arguments": {}}
+```
+
+---
+
+### restore_unsaved_items
+Answer Yes to the startup prompt "Previously unsaved items have been detected. Do you want to restore
+them?" (`get_scene_info`'s `open_dialogs` shows it as `"OrcaMCP - Restore"`; the app asks after a session
+ended unexpectedly): the backup loads as the project, as the prompt's Yes loads it, with dialogs suppressed.
+The call waits for the load, within the same cap as the UI-job tools.
+
+There is no tool for the prompt's No, which deletes the backup. To keep the restored items apart from your
+work, restore them, save them with `export_3mf`, then call `new_project` or `load_project`. `quit_app`
+closes the prompt unanswered and keeps the backup, so the next launch asks again.
+
+**Parameters:** None
+
+**Returns:** `objects` and `plates` (the scene after the restore) and `project_file` (the file the restored
+project is named after, or `null`: `save_project` with no path would overwrite that file). Errors the load
+raised are in `error_messages`; a restore that brought back no objects is an error with their words. Past the
+wait: `status: "restore_started"`, `finished: false`, and a `get_scene_info` next step. Refused when no
+restore prompt is open, and while a restore this tool started is still loading.
+
+**Example:**
+```json
+{"name": "restore_unsaved_items", "arguments": {}}
 ```
 
 ---
@@ -5033,6 +5058,7 @@ nothing to suggest has no `next_steps`.
 | `order_objects` | `get_scene_info` | the order changed (`changed: true`): read the plates' new object ids and order |
 | `export_gcode` | `wait_for_slice` | `export_started`: the file is still being written, past the call's own wait |
 | `cancel_slice` | `wait_for_slice` | the cancelled slice is still stopping: its completion is not taken in yet |
+| `restore_unsaved_items` | `get_scene_info` | the restore is still loading past the call's wait |
 | `add_layer_gcode`, `delete_layer_gcode` | `slice_all` | the call changed the plate's layer G-code, so it lost its slice |
 | `show_view` | `wait_for_slice` | switching to the Preview tab started a slice of the selected plate |
 | `render_plate_view`, on each view whose `uniform_image` is true (beside its `hint`) | `get_scene_info` | nothing printable on that plate was drawn |

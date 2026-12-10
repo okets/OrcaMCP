@@ -8626,18 +8626,27 @@ Plater::priv::priv(Plater *q, MainFrame *main_frame)
             if (!for_run && Slic3r::has_restore_data(last_backup, originfile)) {
                 int result;
                 {
+                    MessageDialog dialog(this->q, _L("Previously unsaved items have been detected. Do you want to restore them\?"), wxString(SLIC3R_APP_FULL_NAME) + " - " + _L("Restore"), wxYES_NO | wxYES_DEFAULT | wxCENTRE);
                     // Orca: while it waits, MCP's new_project / load_project are refused: they would point
-                    // last_backup_path at the new project's backup, away from the one offered here.
-                    const OrcaMCP::RestorePromptOpen restore_prompt_open;
-                    result = MessageDialog(this->q, _L("Previously unsaved items have been detected. Do you want to restore them\?"), wxString(SLIC3R_APP_FULL_NAME) + " - " + _L("Restore"), wxYES_NO | wxYES_DEFAULT | wxCENTRE).ShowModal();
+                    // last_backup_path at the new project's backup, away from the one offered here. MCP's
+                    // restore_unsaved_items gives it its Yes.
+                    const OrcaMCP::RestorePromptOpen restore_prompt_open([&dialog] { dialog.EndModal(wxID_YES); });
+                    result = dialog.ShowModal();
                 }
                 // Orca: closed unanswered by a quit (quit_app), not by the user: keep the backup, so the
                 // next launch asks again.
                 if (result != wxID_YES && OrcaMCP::closing_dialogs_to_quit())
                     return;
                 if (result == wxID_YES) {
+                    // Orca: answered by restore_unsaved_items: no one may be at the screen, so the restore
+                    // runs with dialogs suppressed and tells that call what it said.
+                    std::optional<OrcaMCP::McpDialogSuppressionGuard> mcp_guard;
+                    if (OrcaMCP::restore_answered_by_agent())
+                        mcp_guard.emplace();
                     this->q->load_project(from_path(last_backup), from_path(originfile));
                     Slic3r::backup_soon();
+                    if (mcp_guard)
+                        OrcaMCP::note_agent_restore_done({mcp_guard->notices(), mcp_guard->errors()});
                     return;
                 }
             }

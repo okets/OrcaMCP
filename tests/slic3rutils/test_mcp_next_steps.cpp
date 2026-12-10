@@ -273,6 +273,16 @@ TEST_CASE("A cancelled slice still stopping is waited for, and one that has stop
     CHECK(cancel_slice_next_steps(false).empty());
 }
 
+TEST_CASE("A restore still loading points at the scene, and one that has loaded or is quitting at nothing", "[McpNextSteps][orcamcp]")
+{
+    const std::vector<NextStep> loading = restore_next_steps(false, false);
+    REQUIRE(loading.size() == 1);
+    CHECK(loading[0].tool == "get_scene_info");
+    CHECK(mentions(loading[0].why, "still loading"));
+    CHECK(restore_next_steps(true, false).empty());
+    CHECK(restore_next_steps(false, true).empty());
+}
+
 TEST_CASE("A layer G-code change points at slicing again, and one that changed nothing at nothing", "[McpNextSteps][orcamcp]")
 {
     const std::vector<NextStep> changed = layer_gcode_next_steps(1, true);
@@ -684,6 +694,8 @@ TEST_CASE("Every next step names a real tool, with arguments its schema accepts"
         steps.push_back(std::move(step));
     for (NextStep& step : cancel_slice_next_steps(true))
         steps.push_back(std::move(step));
+    for (NextStep& step : restore_next_steps(false, false))
+        steps.push_back(std::move(step));
     for (NextStep& step : layer_gcode_next_steps(0, true))
         steps.push_back(std::move(step));
     for (NextStep& step : show_view_next_steps(true))
@@ -748,7 +760,7 @@ TEST_CASE("Every next step names a real tool, with arguments its schema accepts"
             steps.push_back(std::move(step));
     for (NextStep& step : repair_timed_out_next_steps({4, 7}))
         steps.push_back(std::move(step));
-    REQUIRE(steps.size() == 51);
+    REQUIRE(steps.size() == 52);
 
     const mcp_tool_references::ToolNames names(OrcaMCPServer::registered_tools());
     json                                 response = json::object();

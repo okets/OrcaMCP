@@ -1,4 +1,5 @@
 #include "OrcaMCPQuit.hpp"
+#include "OrcaMCPNextSteps.hpp"
 
 #include <algorithm>
 
@@ -16,6 +17,15 @@ std::string quoted_list(const std::vector<std::string>& titles)
         list += "'" + titles[i] + "'";
     }
     return list;
+}
+
+// `lines` one per line.
+std::string lines_of(const std::vector<std::string>& lines)
+{
+    std::string joined;
+    for (const std::string& line : lines)
+        joined += (joined.empty() ? "" : "\n") + line;
+    return joined;
 }
 
 const char* const k_system_dialog =
@@ -40,6 +50,9 @@ std::string describe(const ModalState& modal)
 
 bool                       g_closing_dialogs_to_quit = false;
 int                        g_restore_prompts_open    = 0;
+std::function<void()>      g_restore_answer_yes;  // the open prompt's Yes
+bool                       g_restore_by_agent = false; // answer_restore_prompt gave the Yes
+std::optional<AgentRestore> g_agent_restore;         // what that restore left, once done
 std::optional<std::string> g_quit_failure;
 
 } // namespace
@@ -95,17 +108,92 @@ bool closing_dialogs_to_quit() { return g_closing_dialogs_to_quit; }
 void set_closing_dialogs_to_quit(bool closing) { g_closing_dialogs_to_quit = closing; }
 
 
-RestorePromptOpen::RestorePromptOpen() { ++g_restore_prompts_open; }
-RestorePromptOpen::~RestorePromptOpen() { --g_restore_prompts_open; }
+RestorePromptOpen::RestorePromptOpen(std::function<void()> answer_yes)
+{
+    ++g_restore_prompts_open;
+    g_restore_answer_yes = std::move(answer_yes);
+    g_restore_by_agent   = false;
+    g_agent_restore.reset();
+}
+RestorePromptOpen::~RestorePromptOpen()
+{
+    --g_restore_prompts_open;
+    g_restore_answer_yes = nullptr;
+}
 bool restore_prompt_open() { return g_restore_prompts_open > 0; }
+
+bool answer_restore_prompt()
+{
+    if (!restore_prompt_open() || !g_restore_answer_yes)
+        return false;
+    g_restore_by_agent = true;
+    // Called once: the prompt's Yes ends its modal loop.
+    std::function<void()> answer_yes = std::move(g_restore_answer_yes);
+    g_restore_answer_yes             = nullptr;
+    answer_yes();
+    return true;
+}
+
+bool restore_answered_by_agent() { return g_restore_by_agent; }
+
+void note_agent_restore_done(AgentRestore restore)
+{
+    g_restore_by_agent = false;
+    g_agent_restore    = std::move(restore);
+}
+
+std::optional<AgentRestore> take_agent_restore()
+{
+    std::optional<AgentRestore> out = std::move(g_agent_restore);
+    g_agent_restore.reset();
+    return out;
+}
+
+std::optional<std::string> restore_refusal(bool prompt_open, bool restoring)
+{
+    if (prompt_open)
+        return std::nullopt;
+    if (restoring)
+        return std::string("the restore is still loading; get_scene_info shows the restored objects once it has");
+    return std::string("the app is not asking to restore unsaved items: it asks only at startup, after a session "
+                       "ended unexpectedly, and get_scene_info's open_dialogs names the prompt while it waits");
+}
+
+nlohmann::json restore_answer(const std::optional<AgentRestore>& restore, bool quitting, size_t objects, size_t plates,
+                              const std::string& project_file)
+{
+    if (!restore) {
+        nlohmann::json answer = {{"status", "restore_started"}, {"finished", false}};
+        answer["message"]     = quitting ? "The app began quitting while the restore loaded." :
+                                           "The restore is still loading, past how long this call waits.";
+        add_next_steps(answer, restore_next_steps(false, quitting));
+        return answer;
+    }
+    // A restore that brought nothing back failed, with what the app said; one that did succeeded, its errors beside it
+    // (load_answer's rule).
+    nlohmann::json answer;
+    if (objects == 0) {
+        answer = {{"status", "error"},
+                  {"message", restore->errors.empty() ? "The restore brought back no objects." : lines_of(restore->errors)}};
+    } else {
+        answer = {{"status", "success"}, {"objects", objects}, {"plates", plates}};
+        answer["project_file"] = project_file.empty() ? nlohmann::json(nullptr) : nlohmann::json(project_file);
+    }
+    if (!restore->notices.empty())
+        answer["info_messages"] = restore->notices;
+    if (!restore->errors.empty())
+        answer["error_messages"] = restore->errors;
+    return answer;
+}
 
 std::optional<std::string> pending_restore_refusal()
 {
     if (!restore_prompt_open())
         return std::nullopt;
     return std::string("the app is asking whether to restore the unsaved items of a session that ended "
-                       "unexpectedly, and its backup would be lost; answer the prompt in the app first, or call "
-                       "quit_app, which keeps the backup for the next launch");
+                       "unexpectedly, and this would lose its backup. Call restore_unsaved_items to restore them; "
+                       "to keep them apart from your work, save them with export_3mf, then call this again. "
+                       "Or call quit_app, which keeps the backup for the next launch");
 }
 
 std::optional<std::string> quit_refusal(const ModalState& modal, bool discard_changes, bool project_dirty)

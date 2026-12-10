@@ -237,6 +237,15 @@ std::vector<NextStep> cancel_slice_next_steps(bool still_stopping)
              nullptr}};
 }
 
+std::vector<NextStep> restore_next_steps(bool finished, bool quitting)
+{
+    if (finished || quitting)
+        return {};
+    return {{"get_scene_info", "the restore is still loading, past how long restore_unsaved_items waits: get_scene_info lists the "
+                               "restored objects once it has",
+             nullptr}};
+}
+
 std::vector<NextStep> layer_gcode_next_steps(int plate_index, bool changed)
 {
     if (!changed)

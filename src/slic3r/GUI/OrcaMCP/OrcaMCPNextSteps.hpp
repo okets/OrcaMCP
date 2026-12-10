@@ -117,6 +117,9 @@ std::vector<NextStep> export_next_steps(bool export_started);
 // What cancel_slice's answer leads to: wait_for_slice while the cancelled slice is still stopping (its
 // completion not taken in yet), which returns once it has; nothing once the run is over.
 std::vector<NextStep> cancel_slice_next_steps(bool still_stopping);
+// restore_unsaved_items past its wait: get_scene_info shows the restored objects once the restore has loaded.
+// Nothing once it has, nor when the app is quitting.
+std::vector<NextStep> restore_next_steps(bool finished, bool quitting);
 
 // What add_layer_gcode's or delete_layer_gcode's change on plate `plate_index` leads to: slice_all, which
 // slices that plate again (plates still sliced are kept); nothing for a call that changed nothing.

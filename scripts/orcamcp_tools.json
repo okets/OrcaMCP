@@ -3524,6 +3524,18 @@
       "summary": "Discard unsaved preset edits"
     },
     {
+      "category": "Scene",
+      "description": "Answer Yes to the app's startup prompt \"Previously unsaved items have been detected. Do you want to restore them?\" (get_scene_info's open_dialogs shows it; it comes after a session ended unexpectedly): the backup loads as the project, as a click on Yes does, with dialogs suppressed. Answers the scene's objects and plates after it and project_file, the file it is named after (null for none: save it with export_3mf). Refused when no such prompt is open. There is no tool for its No, which deletes the backup: to keep the items out of your work, restore them, save them with export_3mf, then call new_project or load_project. quit_app closes the prompt unanswered and keeps the backup for the next launch.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "restore_unsaved_items",
+      "summary": "Restore a crashed session's items"
+    },
+    {
       "category": "Transforms",
       "description": "Rotate object around the plate's X, Y and Z axes (degrees), not the object's own axes: a z=90 turns the object about the vertical whatever its current rotation is. Applied in the order X, then Y, then Z, about the object's bounding-box centre so it turns in place, then, as the GUI does, dropped back onto the bed (Z=0) unless it was sinking below it before. The resulting rotation_degrees are the instance's, the same numbers get_object_info reports. The response reports, for afterwards, the placement fields: instance_placement (each instance's plate and whether it is inside it), plate_index (instance 0's plate), plate_indices and on_bed (every instance inside its own plate). With volume_id, that volume (a part or modifier) turns about its own centre within the object, in the plate's axes on instance 0, and the object is dropped as the GUI drops it (dropped_to_bed_mm).",
       "inputSchema": {
