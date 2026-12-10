@@ -88,7 +88,7 @@ enum class FuzzySkinMode {
     Combined,
 };
 
-// ORCA: direction in which top_surface_expansion grows the top surfaces.
+// ORCA: direction in which top_surface_expansion and bottom_surface_expansion grow their surfaces.
 enum class TopSurfaceExpansionDirection {
     InwardAndOutward,
     Inward,
@@ -1496,6 +1496,11 @@ PRINT_CONFIG_CLASS_DEFINE(
     ((ConfigOptionInt,                  bottom_shell_layers))
     ((ConfigOptionFloat,                bottom_shell_thickness))
     ((ConfigOptionInt,                  bottom_color_penetration_layers))
+    ((ConfigOptionBool,                 range_spiral_mode))
+    ((ConfigOptionBool,                 range_spiral_mode_smooth))
+    ((ConfigOptionFloatOrPercent,       range_spiral_max_xy_smoothing))
+    ((ConfigOptionFloat,                range_spiral_starting_flow_ratio))
+    ((ConfigOptionFloat,                range_spiral_finishing_flow_ratio))
     ((ConfigOptionFloat,                bridge_angle))
     ((ConfigOptionFloat,                internal_bridge_angle)) // ORCA: Internal bridge angle override
     ((ConfigOptionBool,                 relative_bridge_angle)) // ORCA: Relative bridge angle flag
@@ -1616,6 +1621,9 @@ PRINT_CONFIG_CLASS_DEFINE(
     ((ConfigOptionFloat, top_surface_expansion))
     ((ConfigOptionFloat, top_surface_expansion_margin))
     ((ConfigOptionEnum<TopSurfaceExpansionDirection>, top_surface_expansion_direction))
+    ((ConfigOptionFloat, bottom_surface_expansion))
+    ((ConfigOptionFloat, bottom_surface_expansion_margin))
+    ((ConfigOptionEnum<TopSurfaceExpansionDirection>, bottom_surface_expansion_direction))
     ((ConfigOptionFloatsNullable, top_surface_speed))
     ((ConfigOptionFloatsOrPercentsNullable, top_surface_volumetric_flow))
     //BBS
@@ -1629,6 +1637,7 @@ PRINT_CONFIG_CLASS_DEFINE(
     //SoftFever
     ((ConfigOptionFloatOrPercent,       min_width_top_surface))
     ((ConfigOptionBool,                 only_one_wall_first_layer))
+    ((ConfigOptionBool,                 only_one_wall_bottom))
     ((ConfigOptionFloat,                print_flow_ratio))
     ((ConfigOptionFloatOrPercent,       seam_gap))
     ((ConfigOptionBool,                 role_based_wipe_speed))
@@ -2824,6 +2833,20 @@ static bool has_zero_flush_volume_for_used_filaments(const std::vector<T> &fv_ma
 size_t get_extruder_index(const GCodeConfig& config, unsigned int filament_id);
 
 double nozzle_diameter_for_filament(const PrintConfig& config, int filament_id, bool is_bbl_printer);
+// Height-range modifier: layer Z inside [min, max), matching slice_volume band selection.
+inline bool layer_z_in_height_range(double z, const std::pair<coordf_t, coordf_t> &layer_height_range)
+{
+    return z >= layer_height_range.first - EPSILON && z < layer_height_range.second - EPSILON;
+}
+
+// Height-range modifier: true when DynamicPrintConfig enables per-band spiral vase.
+inline bool dynamic_config_range_spiral_mode(const DynamicPrintConfig *cfg)
+{
+    if (cfg == nullptr)
+        return false;
+    const ConfigOptionBool *opt = cfg->option<ConfigOptionBool>("range_spiral_mode");
+    return opt != nullptr && opt->value;
+}
 
 // physical_extruder_map has one entry per LOGICAL extruder -- the index space of
 // nozzle_diameter -- with each value a physical extruder index. It is NOT derivable from

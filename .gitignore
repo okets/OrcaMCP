@@ -70,3 +70,4 @@ ctest_results.xml
 !docs/superpowers/
 .superpowers/
 docs/sf-plan/
+compile_commands.json

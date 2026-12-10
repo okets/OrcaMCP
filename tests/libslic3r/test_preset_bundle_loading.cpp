@@ -423,6 +423,22 @@ TEST_CASE("Filament slots are independent of the printer's extruder count", "[Pr
     }
 }
 
+// Mixed filament slots sit after the physical ones, and their preset is whatever was last when the mix was made.
+TEST_CASE("A new filament slot copies the last physical filament, not a mixed one", "[Preset][Bundle][Regression]")
+{
+    PresetBundle bundle;
+    add_inmemory_preset(bundle.filaments, "PLA A");
+    add_inmemory_preset(bundle.filaments, "PLA B");
+    bundle.filament_presets = {"PLA A", "PLA B", "PLA A"};
+    bundle.project_config.option<ConfigOptionStrings>("filament_colour")->values = {"#FF0000", "#00FF00", "#808000"};
+    bundle.project_config.option<ConfigOptionBools>("filament_is_mixed", true)->values = {false, false, true};
+
+    bundle.set_num_filaments(4);
+
+    REQUIRE(bundle.filament_presets.size() == 4);
+    CHECK(bundle.filament_presets[3] == "PLA B");
+}
+
 TEST_CASE("A preset bundle builds its full config before its presets load", "[Preset][Bundle][Regression]")
 {
     PresetBundle bundle;
@@ -3431,6 +3447,41 @@ TEST_CASE("Published 3MF applies positional material keys onto the receiver's ma
     CHECK_FALSE(contains_key(pub.skipped_keys, "material:GFL99 (filament_settings_id)"));
     // Everything applied; the slot-less entry produced no skipped entry.
     CHECK(pub.skipped_keys.empty());
+}
+
+// An enabled slot with no key rows publishes its identity only: its colour and type. On load the
+// type gate passes, the author's colour reaches the slot, and no key is written or reported.
+TEST_CASE("Published 3MF applies an identity-only material entry", "[Preset][Bundle][Published]")
+{
+    PresetBundle bundle;
+    Preset &pla = add_inmemory_preset(bundle.filaments, "My PLA");
+    pla.filament_id = "GFL99";
+    pla.config.opt_string("filament_type", 0u)   = "PLA";
+    pla.config.opt_string("filament_vendor", 0u) = "Generic";
+    pla.config.opt<ConfigOptionFloatsNullable>("filament_retraction_length", true)->values = { 0.5 };
+    bundle.filament_presets = { "My PLA" };
+
+    PublishedMaterialEntry entry;
+    entry.slot               = 0;
+    entry.publish_type       = true;
+    entry.publish_type_value = "PLA";
+    entry.publish_color      = true;
+    entry.color              = "#00FF00";
+
+    PublishedConfig pub;
+    pub.published     = true;
+    pub.material_keys = { entry };
+    DynamicPrintConfig config = published_pla_file_config();
+    Preset::normalize(config);
+    bundle.load_config_model("test.3mf", std::move(config), Semver(), &pub);
+
+    // The slot keeps its own material: nothing was replaced and no key was skipped.
+    CHECK(bundle.filament_presets[0] == "My PLA");
+    CHECK(pub.material_replacements.empty());
+    CHECK(pub.skipped_keys.empty());
+    check_double_vector(bundle.filaments.find_preset("My PLA", false, true)->config.opt<ConfigOptionFloatsNullable>("filament_retraction_length")->values, { 0.5 });
+    // The published colour is the slot's colour.
+    CHECK(bundle.project_config.opt_string("filament_colour", 0u) == "#00FF00");
 }
 
 // A "full publish" slot serializes the whole filament. On load the slot always receives a

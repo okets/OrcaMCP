@@ -509,6 +509,23 @@ void ConfigManipulation::update_print_fff_config(DynamicPrintConfig* config, con
         is_msg_dlg_already_exist = false;
     }
 
+    // Height range modifier: auto-adjust for per-range spiral (no solid bottom inside the band).
+    if (is_object_config && !config->opt_bool("spiral_mode") && config->opt_bool("range_spiral_mode") &&
+        ! (config->opt_int("wall_loops") == 1 &&
+           config->opt_int("top_shell_layers") == 0 &&
+           sparse_infill_density == 0 &&
+           config->opt_int("bottom_shell_layers") == 0 &&
+           !config->opt_bool("alternate_extra_wall"))) {
+        DynamicPrintConfig new_conf = *config;
+        new_conf.set_key_value("wall_loops", new ConfigOptionInt(1));
+        new_conf.set_key_value("top_shell_layers", new ConfigOptionInt(0));
+        new_conf.set_key_value("sparse_infill_density", new ConfigOptionPercent(0));
+        new_conf.set_key_value("bottom_shell_layers", new ConfigOptionInt(0));
+        new_conf.set_key_value("alternate_extra_wall", new ConfigOptionBool(false));
+        apply(config, &new_conf);
+        sparse_infill_density = 0;
+    }
+
     if (config->opt_bool("alternate_extra_wall") &&
         (config->opt_enum<EnsureVerticalShellThickness>("ensure_vertical_shell_thickness") == evstAll)) {
         wxString msg_text = _(L("Alternate extra wall doesn't work well when ensure vertical shell thickness is set to All."));
@@ -890,7 +907,16 @@ void ConfigManipulation::toggle_print_fff_options(DynamicPrintConfig *config, in
     bool is_3Dhoneycomb = config->option<ConfigOptionEnum<InfillPattern>>("sparse_infill_pattern")->value == InfillPattern::ip3DHoneycomb;
     toggle_line("infill_complete_top", have_infill && is_3Dhoneycomb, -1, _L("Select 3D Honeycomb infill with nonzero sparse infill density to use this setting."));
 
-    bool has_spiral_vase         = config->opt_bool("spiral_mode");
+    bool has_spiral_vase = config->has("spiral_mode") && config->opt_bool("spiral_mode");
+    const bool has_range_spiral_vase = config->has("range_spiral_mode") && config->opt_bool("range_spiral_mode");
+    if (config->has("range_spiral_mode_smooth"))
+        toggle_line("range_spiral_mode_smooth", has_range_spiral_vase);
+    if (config->has("range_spiral_max_xy_smoothing"))
+        toggle_line("range_spiral_max_xy_smoothing", has_range_spiral_vase && config->opt_bool("range_spiral_mode_smooth"));
+    if (config->has("range_spiral_starting_flow_ratio"))
+        toggle_line("range_spiral_starting_flow_ratio", has_range_spiral_vase);
+    if (config->has("range_spiral_finishing_flow_ratio"))
+        toggle_line("range_spiral_finishing_flow_ratio", has_range_spiral_vase);
     const wxString spiral_mode_reason = _L("Enable spiral vase mode to use this setting.");
     toggle_line("spiral_mode_smooth", has_spiral_vase, -1, spiral_mode_reason);
     toggle_line("spiral_mode_max_xy_smoothing", has_spiral_vase && config->opt_bool("spiral_mode_smooth"), -1, _L("Enable spiral vase mode and spiral smoothing to use this setting."));
@@ -918,6 +944,14 @@ void ConfigManipulation::toggle_print_fff_options(DynamicPrintConfig *config, in
     toggle_field("top_surface_expansion_margin", has_top_surface_expansion, -1, top_surface_expansion_reason);
     toggle_line("top_surface_expansion_direction", has_top_shell, -1, top_shell_reason);
     toggle_field("top_surface_expansion_direction", has_top_surface_expansion, -1, top_surface_expansion_reason);
+
+    toggle_line("bottom_surface_expansion", has_bottom_shell, -1, bottom_shell_reason);
+    toggle_line("bottom_surface_expansion_margin", has_bottom_shell, -1, bottom_shell_reason);
+    bool has_bottom_surface_expansion = config->opt_float("bottom_surface_expansion") > 0;
+    const wxString bottom_surface_expansion_reason = _L("Set bottom surface expansion above zero to use this setting.");
+    toggle_field("bottom_surface_expansion_margin", has_bottom_surface_expansion, -1, bottom_surface_expansion_reason);
+    toggle_line("bottom_surface_expansion_direction", has_bottom_shell, -1, bottom_shell_reason);
+    toggle_field("bottom_surface_expansion_direction", has_bottom_surface_expansion, -1, bottom_surface_expansion_reason);
 
     // Orca: Archimedean Chords and Octagram Spiral are the centered surface patterns that the
     // pattern-centering feature acts on.
@@ -1308,8 +1342,12 @@ void ConfigManipulation::toggle_print_fff_options(DynamicPrintConfig *config, in
     // Orca: the one-wall options act on top/bottom surfaces, which exist only with a shell. An unfilled surface
     // (0% surface density) is still a surface, so these are gated on the layer counts alone.
     toggle_line("only_one_wall_first_layer", has_bottom_shell, -1, bottom_shell_reason);
+    toggle_line("only_one_wall_bottom", has_bottom_shell, -1, bottom_shell_reason);
     toggle_line("only_one_wall_top", has_top_shell_layers, -1, top_shell_layers_reason);
-    toggle_line("min_width_top_surface", (has_top_shell_layers && config->opt_bool("only_one_wall_top")) || ((config->opt_float("min_length_factor") > 0.5f) && have_arachne), -1, _L("Enable only one wall on top surfaces with top shell layers, or use Arachne with a minimum wall length factor above 0.5.")); // 0.5 is default value
+    toggle_line("min_width_top_surface",
+                (has_top_shell_layers && config->opt_bool("only_one_wall_top")) || (has_bottom_shell && config->opt_bool("only_one_wall_bottom")) ||
+                    ((config->opt_float("min_length_factor") > 0.5f) && have_arachne),
+                -1, _L("Enable only one wall on top or bottom surfaces with shell layers, or use Arachne with a minimum wall length factor above 0.5.")); // 0.5 is default value
 
     for (auto el : { "hole_to_polyhole_threshold", "hole_to_polyhole_twisted", "hole_to_polyhole_max_edges" })
         toggle_line(el, config->opt_bool("hole_to_polyhole"), -1, _L("Enable converting holes to polyholes to use this setting."));
