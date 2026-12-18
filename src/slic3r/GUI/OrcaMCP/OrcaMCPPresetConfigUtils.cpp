@@ -24,6 +24,7 @@
 #include <boost/algorithm/string/predicate.hpp>
 #include <cctype>
 #include <memory>
+#include <set>
 #include <sstream>
 
 namespace Slic3r { namespace GUI {
@@ -47,6 +48,25 @@ bool WrittenValues::changed_in(const DynamicPrintConfig& config) const
             return (now == nullptr) != (before.second == nullptr);
         return !(*now == *before.second);
     });
+}
+
+std::vector<size_t> WrittenValues::changed_slots(const DynamicPrintConfig& config, const std::vector<std::string>& keys) const
+{
+    std::set<size_t> slots;
+    for (const auto& [key, before] : m_before) {
+        if (std::find(keys.begin(), keys.end(), key) == keys.end())
+            continue;
+        const auto* now = dynamic_cast<const ConfigOptionVectorBase*>(config.option(key));
+        if (now == nullptr)
+            continue;
+        const auto*                    old_vector = dynamic_cast<const ConfigOptionVectorBase*>(before.get());
+        const std::vector<std::string> now_values = now->vserialize();
+        const std::vector<std::string> old_values = old_vector ? old_vector->vserialize() : std::vector<std::string>{};
+        for (size_t i = 0; i < now_values.size(); ++i)
+            if (i >= old_values.size() || now_values[i] != old_values[i])
+                slots.insert(i);
+    }
+    return {slots.begin(), slots.end()};
 }
 
 const std::vector<std::string>& filament_colour_keys()
@@ -719,6 +739,21 @@ void OrcaMCPPresetConfigUtils::RefreshAfterProjectConfigChange(const OrcaMCP::Wr
     colours.apply_only(wxGetApp().preset_bundle->project_config, OrcaMCP::filament_colour_keys(), /*ignore_nonexistent=*/true);
     plater->on_config_change(colours);
     plater->update_filament_colors_in_full_config();
+    // What the sidebar's colour picker and the printer sync (Sidebar::sync_ams_list) do after a slot's
+    // colour changed, which on_config_change leaves out: the filament combos redraw their swatch, and
+    // EVT_FILAMENT_COLOR_CHANGED recalculates that slot's flush volumes when auto-calculation is on.
+    // Without it a printer sync showed the new colours in the 3D view and the old ones in the list.
+    const std::vector<size_t> recoloured =
+        written.changed_slots(wxGetApp().preset_bundle->project_config, OrcaMCP::filament_colour_keys());
+    if (!recoloured.empty()) {
+        for (PlaterPresetComboBox* combo : wxGetApp().sidebar().combos_filament())
+            combo->update();
+        for (const size_t slot : recoloured) {
+            auto* evt = new wxCommandEvent(EVT_FILAMENT_COLOR_CHANGED);
+            evt->SetInt(int(slot));
+            wxQueueEvent(plater, evt);
+        }
+    }
     wxGetApp().sidebar().update_dynamic_filament_list();
     wxGetApp().sidebar().update_mixed_filament_list();
     plater->update_project_dirty_from_presets();
@@ -733,14 +768,6 @@ void OrcaMCPPresetConfigUtils::RefreshAfterProjectConfigChange(const OrcaMCP::Wr
     else if (changed)
         plater->get_partplate_list().invalid_all_slice_result();
     wxPostEvent(&wxGetApp().sidebar(), SimpleEvent(EVT_SCHEDULE_BACKGROUND_PROCESS, &wxGetApp().sidebar()));
-}
-
-void OrcaMCPPresetConfigUtils::NotifyFilamentColorChanged(size_t config_index)
-{
-    wxGetApp().sidebar().update_presets(Preset::TYPE_FILAMENT);
-    auto* evt = new wxCommandEvent(EVT_FILAMENT_COLOR_CHANGED);
-    evt->SetInt(int(config_index));
-    wxQueueEvent(wxGetApp().plater(), evt);
 }
 
 void OrcaMCPPresetConfigUtils::PersistProjectSnapshot()

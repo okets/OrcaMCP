@@ -107,3 +107,34 @@ TEST_CASE("a config write changes something only when a value it writes differs"
     elsewhere.set_deserialize_strict({{"layer_height", "0.1"}});
     CHECK_FALSE(written.changed_in(elsewhere));
 }
+
+// The refresh after a colour write redraws the sidebar's filament swatches and recalculates the flush
+// volumes of the slots it changed. Until 2026-12-18 only set_filament_color did, so a printer sync
+// (match_project_to_printer, the console page's button) left the swatches on the old colours.
+TEST_CASE("a colour write names the filament slots whose colour it changed", "[orcamcp][ObjectSettings]")
+{
+    using Slic3r::GUI::OrcaMCP::WrittenValues;
+    using Slic3r::GUI::OrcaMCP::filament_colour_keys;
+    Slic3r::DynamicPrintConfig config;
+    config.set_deserialize_strict({{"filament_colour", "#FF0000;#00FF00;#0000FF"},
+                                   {"filament_multi_colour", "#FF0000;#00FF00;#0000FF"},
+                                   {"filament_colour_type", "1;1;1"}});
+    const WrittenValues written(config, filament_colour_keys());
+    CHECK(written.changed_slots(config, filament_colour_keys()).empty());
+
+    Slic3r::DynamicPrintConfig synced = config;
+    synced.set_deserialize_strict({{"filament_colour", "#FF0000;#FFFFFF;#0000FF"},
+                                   {"filament_multi_colour", "#FF0000;#FFFFFF;#0000FF"}});
+    CHECK(written.changed_slots(synced, filament_colour_keys()) == std::vector<size_t>{1});
+
+    // A change in any of the three keys counts, each slot once, in order.
+    Slic3r::DynamicPrintConfig two = synced;
+    two.set_deserialize_strict({{"filament_colour_type", "0;1;1"}});
+    CHECK(written.changed_slots(two, filament_colour_keys()) == std::vector<size_t>{0, 1});
+
+    // A slot the project gains is changed; keys outside the list are not looked at.
+    Slic3r::DynamicPrintConfig gained = config;
+    gained.set_deserialize_strict({{"filament_colour", "#FF0000;#00FF00;#0000FF;#123456"}});
+    CHECK(written.changed_slots(gained, filament_colour_keys()) == std::vector<size_t>{3});
+    CHECK(written.changed_slots(gained, {"filament_colour_type"}).empty());
+}

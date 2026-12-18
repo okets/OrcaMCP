@@ -22,6 +22,10 @@ class WrittenValues
 public:
     WrittenValues(const DynamicPrintConfig& config, const std::vector<std::string>& keys);
     bool changed_in(const DynamicPrintConfig& config) const;
+    // The indices of the vector options among `keys` whose value in `config` differs from the one
+    // recorded, or that `config` has and the record had not: for the filament colour keys, the slots
+    // whose colour a write changed. Each index once, ascending.
+    std::vector<size_t> changed_slots(const DynamicPrintConfig& config, const std::vector<std::string>& keys) const;
 
 private:
     std::vector<std::pair<std::string, std::unique_ptr<ConfigOption>>> m_before;
@@ -232,10 +236,6 @@ public:
     // snapshot on the next switch back to this printer.
     static void PersistProjectSnapshot();
 
-    // What the sidebar's colour picker announces after one slot's colour changed, beyond
-    // RefreshAfterProjectConfigChange: the filament combos redraw their swatch, and
-    // EVT_FILAMENT_COLOR_CHANGED recalculates that slot's flush volumes when auto-calculation is on.
-    static void NotifyFilamentColorChanged(size_t config_index);
 
     // Sets one filament slot's colour the way the sidebar's own colour picker does
     // (PlaterPresetComboBox::sync_colour_config): filament_colour, filament_multi_colour and

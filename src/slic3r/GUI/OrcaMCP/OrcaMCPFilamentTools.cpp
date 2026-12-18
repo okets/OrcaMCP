@@ -544,7 +544,6 @@ void OrcaMCPServer::register_filament_tools()
                 std::string error;
                 if (!OrcaMCPPresetConfigUtils::WriteProjectFilamentColor(idx, colors, gradient, argument, flattened, error))
                     return nlohmann::json{{"status", "error"}, {"message", error}};
-                OrcaMCPPresetConfigUtils::NotifyFilamentColorChanged(idx);
 
                 const ProjectFilamentColor after = read_project_filament_color(project_config, idx);
                 nlohmann::json r = {{"status", "success"},
