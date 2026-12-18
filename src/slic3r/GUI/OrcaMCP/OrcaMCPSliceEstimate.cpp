@@ -166,6 +166,11 @@ nlohmann::json layer_counts_json(const std::optional<LayerCounts>& counts)
             {"layer_count", counts ? counts->printed : size_t(0)}};
 }
 
+float adaptive_quality_factor(float quality)
+{
+    return 1.0f - std::clamp(quality, 0.0f, 1.0f);
+}
+
 std::optional<size_t> count_profile_layers(const SlicingParameters& params, const std::vector<double>& profile, bool precise_z)
 {
     if (profile.size() < 4)

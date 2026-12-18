@@ -386,7 +386,7 @@
             "type": "array"
           },
           "quality": {
-            "description": "0.0 (speed) to 1.0 (quality). Default: 0.5",
+            "description": "0.0 (fastest: thickest layers, fewest) to 1.0 (finest: thinnest layers, most). Default: 0.5. Sent to Orca as quality_factor = 1 - quality, the GUI's Quality / Speed slider value (0 finest); the answer gives both.",
             "type": "number"
           }
         },

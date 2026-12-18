@@ -95,6 +95,11 @@ LayerCounts count_print_layers(const Print& print, const std::vector<GCodeProces
 // last of the layers it cut, of which there may be none.
 std::optional<size_t> count_profile_layers(const SlicingParameters& params, const std::vector<double>& profile, bool precise_z);
 
+// apply_adaptive_layer_height's quality, 0 (fastest, thickest layers) to 1 (finest), as the
+// quality_factor layer_height_profile_adaptive takes, which runs the other way: 0 is the finest,
+// the value of the GUI's "Quality / Speed" slider. Clamped to 0-1.
+float adaptive_quality_factor(float quality);
+
 // The keys of get_print_estimate's time_by_feature: OrcaMCPExtrusionFeatures.hpp's features, with
 // perimeters split into its walls; then travel; tool_changes, the time filament and tool changes cost,
 // which the processor puts on their Tool_change moves; other (retracts, wipes, seams, pauses, custom

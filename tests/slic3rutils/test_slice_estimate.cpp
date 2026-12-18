@@ -281,6 +281,35 @@ TEST_CASE("an adaptive profile's layers are counted as the slicer cuts them", "[
     CHECK(count_profile_layers(params, constant, true) == std::optional<size_t>(50));
 }
 
+TEST_CASE("apply_adaptive_layer_height's quality runs from fastest at 0 to finest at 1", "[orcamcp][estimate]")
+{
+    // Orca's quality_factor runs the other way (0 finest, the GUI's "Quality / Speed" slider), and the
+    // tool passed quality through unchanged: quality 1 sliced 147 layers, quality 0 324 (2026-12-18).
+    CHECK(adaptive_quality_factor(1.0f) == 0.0f);
+    CHECK(adaptive_quality_factor(0.0f) == 1.0f);
+    CHECK(adaptive_quality_factor(0.25f) == 0.75f);
+    CHECK(adaptive_quality_factor(2.0f) == 0.0f);
+    CHECK(adaptive_quality_factor(-1.0f) == 1.0f);
+
+    // On a sphere, whose slope changes with height, a higher quality cuts more layers.
+    Slic3r::Model model;
+    Slic3r::ModelObject* sphere = model.add_object();
+    sphere->add_volume(Slic3r::TriangleMesh(Slic3r::its_make_sphere(10.0, 2.0 * PI / 64.0)));
+    sphere->add_instance();
+    sphere->ensure_on_bed();
+    Slic3r::DynamicPrintConfig config = Slic3r::DynamicPrintConfig::full_print_config();
+    config.set_deserialize_strict({{"layer_height", 0.2}, {"initial_layer_print_height", 0.2}});
+    const Slic3r::SlicingParameters params =
+        Slic3r::PrintObject::slicing_parameters(config, *sphere, float(sphere->max_z()), Slic3r::Vec3d::Ones());
+    const auto layers = [&](float quality) {
+        return count_profile_layers(params, Slic3r::layer_height_profile_adaptive(params, *sphere, adaptive_quality_factor(quality)), false)
+            .value_or(0);
+    };
+    const size_t fastest = layers(0.0f), middle = layers(0.5f), finest = layers(1.0f);
+    CHECK(fastest < middle);
+    CHECK(middle < finest);
+}
+
 TEST_CASE("an adaptive profile with nothing to cut has no layer count", "[orcamcp][estimate]")
 {
     Slic3r::Model model;

@@ -3584,8 +3584,15 @@ Enable adaptive layer height for better surface quality.
 **Parameters:**
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `object_ids` | array | No | Objects to apply to (omit for all) |
+| `object_id` | integer | One of the two | The object to apply to |
+| `object_ids` | array | One of the two | The objects to apply to |
+| `quality` | number | No | 0.0 (fastest: thickest layers, fewest) to 1.0 (finest: thinnest layers, most). Default: 0.5 |
 | `include_preview` | boolean | No | Include preview |
+
+Orca's own `quality_factor` runs the other way: 0 is the finest, the value of the GUI's Quality / Speed
+slider. The tool sends `quality_factor = 1 - quality` and answers both, `quality` (clamped to 0-1) and
+`quality_factor`. Through v2.6.0.6 it sent `quality` unchanged, so 1.0 gave the fastest profile, not the
+finest (on 2026-12-18 an object cut into 147 layers at 1.0 and 324 at 0.0).
 
 Each object's result carries `estimated_layer_count`: the object layers the slicer will cut the new
 profile into (support and raft not included). A profile with fewer than two points has none to

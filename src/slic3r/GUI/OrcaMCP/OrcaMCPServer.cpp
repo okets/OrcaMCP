@@ -3148,7 +3148,7 @@ void OrcaMCPServer::register_builtin_tools()
                 }},
                 {"quality", {
                     {"type", "number"},
-                    {"description", "0.0 (speed) to 1.0 (quality). Default: 0.5"}
+                    {"description", "0.0 (fastest: thickest layers, fewest) to 1.0 (finest: thinnest layers, most). Default: 0.5. Sent to Orca as quality_factor = 1 - quality, the GUI's Quality / Speed slider value (0 finest); the answer gives both."}
                 }},
                 {"include_preview", {
                     {"type", "boolean"},
@@ -3179,8 +3179,9 @@ void OrcaMCPServer::register_builtin_tools()
                 Plater* plater = wxGetApp().plater();
                 Model& model = plater->model();
 
-                // Clamp quality to valid range
-                float clamped_quality = std::max(0.0f, std::min(1.0f, quality));
+                // 1 is the finest here; Orca's quality_factor runs the other way.
+                const float clamped_quality = std::clamp(quality, 0.0f, 1.0f);
+                const float quality_factor  = adaptive_quality_factor(quality);
 
                 // Get slicing config once (shared across all objects)
                 DynamicPrintConfig full_config;
@@ -3213,7 +3214,7 @@ void OrcaMCPServer::register_builtin_tools()
                         full_config, *obj, object_max_z, shrinkage);
 
                     // Generate adaptive layer height profile
-                    std::vector<double> profile = layer_height_profile_adaptive(slicing_params, *obj, clamped_quality);
+                    std::vector<double> profile = layer_height_profile_adaptive(slicing_params, *obj, quality_factor);
 
                     // Set the profile on the model object, after the call's snapshot, when it changes.
                     if (obj->layer_height_profile.get() != profile) {
@@ -3270,11 +3271,13 @@ void OrcaMCPServer::register_builtin_tools()
                 nlohmann::json result;
                 if (object_ids.size() == 1) {
                     result = results[0];
-                    result["quality_factor"] = clamped_quality;
+                    result["quality"]        = clamped_quality;
+                    result["quality_factor"] = quality_factor;
                 } else {
                     result = nlohmann::json{
                         {"status", "success"},
-                        {"quality_factor", clamped_quality},
+                        {"quality", clamped_quality},
+                        {"quality_factor", quality_factor},
                         {"objects_processed", results.size()},
                         {"results", results}
                     };
