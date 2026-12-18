@@ -6287,6 +6287,7 @@ void OrcaMCPServer::register_builtin_tools()
     register_texture_bake_tools();
     register_mesh_tools();
     register_mesh_boolean_tools();
+    register_preference_tools();
     register_part_tools();
     register_arrange_tools();
     register_plate_tools();

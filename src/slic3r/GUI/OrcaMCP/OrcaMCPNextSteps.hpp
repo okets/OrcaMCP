@@ -78,6 +78,10 @@ std::vector<NextStep> added_instances_next_steps(int object_id, int plate_index,
 // renumbers the objects of the plates it sorted). Nothing when the order already held.
 std::vector<NextStep> object_order_next_steps(bool changed);
 
+// What set_preferences' refusal of a key the Preferences dialog does not show (`not_a_preference`) leads to:
+// get_preferences, which lists every key it does. Nothing for another refusal.
+std::vector<NextStep> preference_refusal_next_steps(const std::string& refusal_code);
+
 // What fill_bed_with_instances' instances on no plate (`on_no_plate`, of the object's `instance_count`)
 // lead to: the fill's estimate added more than its plate's arrange fit. arrange_objects of every plate
 // puts them on plates of their own; or they are removed -- set_instance_count when they are the last

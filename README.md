@@ -198,7 +198,7 @@ that used to mean an afternoon in menus.
    claude mcp add --transport http orca-slicer http://127.0.0.1:13618/mcp
    ```
 
-   That reaches the one window on that port, and only while it runs, with the app's 115 tools. The
+   That reaches the one window on that port, and only while it runs, with the app's 117 tools. The
    bridge adds four of its own (`start_orca`, `wait_for_slice`, `list_instances`, `select_instance`)
    and answers while the app is down, so it stays the recommended way. See
    [Configuration](docs/setup/configuration.md).
@@ -237,7 +237,7 @@ API, with no cloud account and no closed network plugin. Details, limits and set
 
 ## Tools
 
-119 tools, by category: 115 in the app, and 4 the bridge answers itself. Parameters and examples
+121 tools, by category: 117 in the app, and 4 the bridge answers itself. Parameters and examples
 for each are in the [tools reference](docs/tools/reference.md).
 
 | Category | Tools |
@@ -246,7 +246,7 @@ for each are in the [tools reference](docs/tools/reference.md).
 | **Models** | `add_primitive_object`, `add_volume`, `arrange_objects`, `assemble_objects`, `auto_orient`, `get_mesh_health`, `get_object_components`, `get_object_info`, `invalidate_cut_info`, `load_model`, `merge_parts`, `mesh_boolean`, `reload_from_disk`, `rename_object`, `repair_mesh`, `replace_volume_with_file`, `set_object_printable`, `set_volume_type`, `split_object` |
 | **Transforms** | `clone_object`, `cut_object`, `delete_object`, `drop_to_bed`, `fill_bed_with_instances`, `flatten_object`, `mirror_object`, `move_object`, `rotate_object`, `scale_object`, `set_instance_count`, `transform_objects` |
 | **Plates** | `add_plate`, `delete_plate`, `order_objects`, `select_plate`, `set_plate_settings`, `set_prime_tower_position` |
-| **Config** | `apply_config`, `clone_preset`, `delete_preset`, `get_config_values`, `get_edited_presets`, `get_presets`, `get_valid_config_keys`, `install_presets`, `reset_preset`, `save_preset`, `select_preset` |
+| **Config** | `apply_config`, `clone_preset`, `delete_preset`, `get_config_values`, `get_edited_presets`, `get_preferences`, `get_presets`, `get_valid_config_keys`, `install_presets`, `reset_preset`, `save_preset`, `select_preset`, `set_preferences` |
 | **Per-object** | `get_object_config`, `reset_object_config`, `set_object_config` |
 | **Layer ranges** | `delete_object_layer_range`, `get_object_layer_ranges`, `set_object_layer_range` |
 | **Filaments and color** | `add_filament_slot`, `auto_calc_flush_volumes`, `delete_filament_slot`, `delete_mixed_filament`, `get_color_palette`, `get_filaments`, `get_flush_volumes`, `get_toolchanger_config`, `set_filament_color`, `set_flush_volumes`, `set_mixed_filament`, `set_object_filament`, `suggest_color_mix` |

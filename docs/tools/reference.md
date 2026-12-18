@@ -33,7 +33,7 @@ into a call that reports success and changes nothing. See [Error Handling](#erro
 | **Models** | `load_model`, `auto_orient`, `arrange_objects`, `get_object_info`, `get_mesh_health`, `repair_mesh`, `get_object_components`, `rename_object`, `set_object_printable`, `split_object`, `add_primitive_object`, `add_volume`, `set_volume_type`, `assemble_objects`, `merge_parts`, `mesh_boolean`, `invalidate_cut_info`, `reload_from_disk`, `replace_volume_with_file` |
 | **Transforms** | `move_object`, `drop_to_bed`, `rotate_object`, `scale_object`, `mirror_object`, `flatten_object`, `clone_object`, `set_instance_count`, `fill_bed_with_instances`, `cut_object`, `delete_object`, `transform_objects` |
 | **Plates** | `add_plate`, `select_plate`, `delete_plate`, `order_objects`, `set_prime_tower_position`, `set_plate_settings` |
-| **Config** | `get_presets`, `install_presets`, `get_edited_presets`, `get_config_values`, `select_preset`, `apply_config`, `clone_preset`, `save_preset`, `delete_preset`, `reset_preset`, `get_valid_config_keys` |
+| **Config** | `get_presets`, `install_presets`, `get_edited_presets`, `get_config_values`, `select_preset`, `apply_config`, `clone_preset`, `save_preset`, `delete_preset`, `reset_preset`, `get_valid_config_keys`, `get_preferences`, `set_preferences` |
 | **Per-Object** | `get_object_config`, `set_object_config`, `reset_object_config` |
 | **Layer Ranges** | `get_object_layer_ranges`, `set_object_layer_range`, `delete_object_layer_range` |
 | **Filaments & colour** | `get_filaments`, `add_filament_slot`, `delete_filament_slot`, `set_object_filament`, `set_mixed_filament`, `delete_mixed_filament`, `set_filament_color`, `get_flush_volumes`, `set_flush_volumes`, `auto_calc_flush_volumes`, `get_toolchanger_config`, `suggest_color_mix`, `get_color_palette` |
@@ -2672,6 +2672,46 @@ List the setting keys of a category, to find the key for a setting (`support_typ
 
 ---
 
+### get_preferences
+Read the app's preferences as the Preferences dialog shows them (print, filament and printer settings are
+`get_config_values`'). Built on upstream's table of them (`Ops::preferences()`), which the dialog builds its rows from.
+
+**Parameters:**
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `keys` | array | No | Preference keys, e.g. `["ui_color_set", "use_12h_time_format"]` |
+| `tab` | string | No | `general`, `files`, `behaviour`, `control`, `graphics`, `online` or `developer` |
+
+**Returns:** `items`, each `{key, tab, section, label, kind, value}`, with a choice's `choices` (`{value, label}`), a
+number's `min` and `max`, `stored: false` where nothing is stored (the value is the one the dialog shows),
+`restart_needed: true` for one read at the next start, and `refused` (the reason) for one `set_preferences` does not
+write; `total`; `unknown_keys` for named keys that are no preference and not stored. Among them: `ui_color_set`
+(`default`, `deutan`, `protan`, `tritan`: the colour-blind friendly sets of the preview's scales and the painting,
+measure and cut tools), `use_12h_time_format`, `preview_dim_previous_layers` and
+`preview_dim_previous_layers_brightness`.
+
+---
+
+### set_preferences
+Change preferences as their controls in the Preferences dialog do (`Ops::set_preferences`): every key and value is
+checked first, so a refused call changes nothing; then they are written together, the app configuration saved, and
+each one's effect run (the preview redrawn in the new colours, the theme, the sidebar's lists, ...). Not an undo step.
+
+**Parameters:**
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `values` | object | Yes | `{key: value}`: a checkbox as true or false, a choice as one of its values, a number within its range |
+
+**Returns:** `changed`, `[{key, before, after}]` (typed as `get_preferences` gives them; `stored_before: false` where
+`before` was the dialog's fallback; `restart_needed: true` where it applies at the next start, with a `note`), and
+`unchanged`, the keys already at the value given. **Refused** with `code` and the message: `not_a_preference` (with
+`similar` keys and a `get_preferences` next step), `preference_refused` (the language, the login region, the network
+plug-in, file associations, upstream's MCP server switch and port: their controls restart the app, sign out or reach
+outside it), `no_such_choice` (with `choices`), `out_of_range` (with `range`), `not_a_boolean`, `not_a_number`,
+`not_a_whole_number`, `not_a_text`, `not_a_folder`.
+
+---
+
 ## Per-Object Config Tools
 
 ### get_object_info
@@ -5123,6 +5163,7 @@ nothing to suggest has no `next_steps`.
 | `slice_all`, `export_gcode` | `get_presets` with `installed: false, type: printer` | `no_printer` (for `export_gcode`, its error) with no printer installed: its answer lists the makers (`vendors_not_installed`), and called again with `vendor` and `name_contains` the user's printer's presets, which `install_presets` installs |
 | | `select_preset` with `type: printer` and an installed printer | the built-in default printer is selected while one is installed |
 | `order_objects` | `get_scene_info` | the order changed (`changed: true`): read the plates' new object ids and order |
+| `set_preferences` | `get_preferences` | `not_a_preference`: a key the Preferences dialog does not show |
 | `export_gcode` | `wait_for_slice` | `export_started`: the file is still being written, past the call's own wait |
 | `cancel_slice` | `wait_for_slice` | the cancelled slice is still stopping: its completion is not taken in yet |
 | `restore_unsaved_items` | `get_scene_info` | its answer is still being carried out past the call's wait |

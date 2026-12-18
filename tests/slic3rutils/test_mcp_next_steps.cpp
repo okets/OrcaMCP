@@ -795,3 +795,12 @@ TEST_CASE("A changed object order points at get_scene_info, an unchanged one at 
     CHECK(steps[0].why == "to read the plates' new object ids and order");
     CHECK(object_order_next_steps(false).empty());
 }
+
+TEST_CASE("An unknown preference points at get_preferences, another refusal at nothing", "[McpNextSteps][orcamcp]")
+{
+    const std::vector<NextStep> steps = preference_refusal_next_steps("not_a_preference");
+    REQUIRE(steps.size() == 1);
+    CHECK(steps[0].tool == "get_preferences");
+    CHECK(steps[0].arguments.is_null());
+    CHECK(preference_refusal_next_steps("no_such_choice").empty());
+}

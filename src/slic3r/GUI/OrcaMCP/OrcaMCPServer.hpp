@@ -165,6 +165,7 @@ private:
     // Mesh errors and the object list's warning icon (OrcaMCPMeshTools.cpp)
     static void register_mesh_tools();
     static void register_mesh_boolean_tools();
+    static void register_preference_tools();
     // Parts and mesh edits: split, add volumes, change their type, assemble, merge (OrcaMCPPartTools.cpp)
     static void register_part_tools();
     // Instances: set_instance_count, fill_bed_with_instances (OrcaMCPArrangeTools.cpp)

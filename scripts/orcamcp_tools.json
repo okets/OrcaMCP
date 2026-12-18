@@ -1510,6 +1510,39 @@
     },
     {
       "category": "Config",
+      "description": "Read the app's preferences as the Preferences dialog shows them (not print, filament or printer settings: get_config_values reads those). With no argument, every preference it shows, tab by tab in its order, each with key, tab, section and label (the row's title, in English), kind (checkbox, choice, number or text), value (what the dialog shows: true or false for a checkbox, a number for a number field), a choice's choices ({value, label}; set_preferences takes the value), a number's min and max, stored: false where nothing is stored and the value is the one the dialog shows then, restart_needed: true for one read at the next start, and refused, the reason, for one set_preferences does not write. Among them: ui_color_set (the colour-blind friendly colour sets of the preview's scales and the painting, measure and cut tools), use_12h_time_format, the theme, units, behaviour on load. keys and tab narrow the list; a named key the dialog does not show is read as the app's configuration stores it, and one that is neither is listed under unknown_keys.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "keys": {
+            "description": "Preference keys, e.g. [\"ui_color_set\", \"use_12h_time_format\"]",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tab": {
+            "description": "The Preferences dialog's tab",
+            "enum": [
+              "general",
+              "files",
+              "behaviour",
+              "control",
+              "graphics",
+              "online",
+              "developer"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "get_preferences",
+      "summary": "Read the app's preferences"
+    },
+    {
+      "category": "Config",
       "description": "List the printer, filament and print presets available for the selected printer. Returns names and identifying fields only; pass summary:false for full configs. Capped per type (default 25) -- narrow it with type/vendor/name_contains, or raise limit. installed: false lists instead what the Setup Wizard offers and install_presets installs: printers (each a model and nozzle) of the installed vendors not yet installed, of a vendor not installed when vendor names it (vendors_not_installed lists them), and filaments not installed that suit the selected printer.",
       "inputSchema": {
         "additionalProperties": false,
@@ -4442,6 +4475,25 @@
       },
       "name": "set_plate_settings",
       "summary": "Change a plate's settings, name or lock"
+    },
+    {
+      "category": "Config",
+      "description": "Change the app's preferences as their controls in the Preferences dialog do: values {key: value}, a checkbox as true or false, a choice as one of its values, a number within its range, as get_preferences lists them (e.g. {\"ui_color_set\": \"deutan\"} for the green-weak colour-blind set, {\"use_12h_time_format\": true}). All are checked first and written together, so nothing changes if one is refused; then each does what its control does (the preview redrawn in the new colours, the sidebar's lists, the theme, ...), and those get_preferences marks restart_needed are saved and take effect at the next start. A key already at the value given is left as it is (unchanged). Refused, with the reason: a key the dialog does not show, and those get_preferences marks refused (their control opens a dialog, restarts the app, signs out or reaches outside it: the language, the login region, the network plug-in, file associations, the MCP server's switch and port). Not in the undo history. The answer: changed, [{key, before, after}] typed as get_preferences gives them, and unchanged, the keys already so.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "values": {
+            "description": "{key: value}, e.g. {\"ui_color_set\": \"protan\", \"use_12h_time_format\": true}",
+            "type": "object"
+          }
+        },
+        "required": [
+          "values"
+        ],
+        "type": "object"
+      },
+      "name": "set_preferences",
+      "summary": "Change the app's preferences"
     },
     {
       "category": "Plates",

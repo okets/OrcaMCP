@@ -622,6 +622,7 @@ set(SLIC3R_GUI_SOURCES
     GUI/OrcaMCP/OrcaMCPMeshBoolean.cpp
     GUI/OrcaMCP/OrcaMCPMeshBoolean.hpp
     GUI/OrcaMCP/OrcaMCPMeshBooleanTools.cpp
+    GUI/OrcaMCP/OrcaMCPPreferenceTools.cpp
     GUI/OrcaMCP/OrcaMCPBedExclusion.hpp
     GUI/OrcaMCP/OrcaMCPBedExclusion.cpp
     GUI/OrcaMCP/OrcaMCPRenderLight.hpp

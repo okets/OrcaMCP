@@ -475,6 +475,13 @@ std::vector<NextStep> object_order_next_steps(bool changed)
     return {{"get_scene_info", "to read the plates' new object ids and order", nullptr}};
 }
 
+std::vector<NextStep> preference_refusal_next_steps(const std::string& refusal_code)
+{
+    if (refusal_code != "not_a_preference")
+        return {};
+    return {{"get_preferences", "it lists every preference the Preferences dialog shows, with its key and values", nullptr}};
+}
+
 std::vector<NextStep> added_instances_next_steps(int object_id, int plate_index, const std::vector<int>& crowded,
                                                  const std::vector<int>& partly_off, const std::vector<int>& on_no_plate)
 {
