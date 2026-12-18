@@ -72,17 +72,6 @@ int object_index(const Model &model, const ObjectID &id)
     return -1;
 }
 
-// Appended to the source's name; not translated, as before.
-std::string operation_suffix(MeshBooleanOperation operation)
-{
-    switch (operation) {
-    case MeshBooleanOperation::Union: return "union";
-    case MeshBooleanOperation::Difference: return "difference";
-    case MeshBooleanOperation::Intersection: return "intersection";
-    }
-    return {};
-}
-
 std::string warning_message(MeshBooleanWarning warning, MeshBooleanTarget target)
 {
     const bool objects = target == MeshBooleanTarget::Object;
@@ -101,53 +90,19 @@ std::string warning_message(MeshBooleanWarning warning, MeshBooleanTarget target
 
 } // namespace
 
-// Everything a running job needs, copied when it starts so the model can change meanwhile.
+// A running job: what it read (MeshBooleanOps' capture), the selection it was picked from, and what it made.
 struct GLGizmoMeshBoolean::JobState
 {
-    struct Input
-    {
-        ObjectID                                       id;
-        std::shared_ptr<const TriangleMesh>            mesh;
-        Transform3d                                    volume_matrix;
-        std::optional<TriangleSelector::SavedPainting> painting;
-    };
-
-    // Object mode: one whole object, all its instances and volumes.
-    struct ObjectInput
-    {
-        struct Volume
-        {
-            Input           input;
-            ModelVolumeType type;
-        };
-        ObjectID                 id;
-        std::vector<ObjectID>    instance_ids;
-        std::vector<Transform3d> instance_matrices;
-        std::vector<Volume>      volumes;
-    };
-
-    MeshBooleanTarget    target{MeshBooleanTarget::Part};
-    MeshBooleanOperation operation{MeshBooleanOperation::Union};
-    bool                 delete_input{false};
-    // Part mode.
-    ObjectID             object_id;
-    ObjectID             instance_id;
-    Transform3d          instance_matrix;
-    std::vector<Input>   a;
-    std::vector<Input>   b;
-    // Object mode: the listed objects, and the selection they were picked from.
-    std::vector<ObjectInput> objects_a;
-    std::vector<ObjectInput> objects_b;
-    std::vector<ObjectID>    selected_objects;
+    MeshBooleanInput      input;
+    // Object mode: the selection the lists were picked from.
+    std::vector<ObjectID> selected_objects;
 
     std::atomic<bool> cancel{false};
     // Set when process() returns, so closing the gizmo no longer cancels the worker's current job.
     std::atomic<bool> processed{false};
 
     // Written by the worker, read in finalize.
-    std::vector<std::optional<TriangleMesh>> results;
-    // The inputs themselves could not be built, or the job threw.
-    bool                                     failed{false};
+    MeshBooleanPlan plan;
 };
 
 GLGizmoMeshBoolean::GLGizmoMeshBoolean(GLCanvas3D& parent, const std::string& icon_filename, unsigned int sprite_id)
@@ -426,51 +381,23 @@ void GLGizmoMeshBoolean::execute()
     if (!can_execute())
         return;
 
-    auto job          = std::make_shared<JobState>();
-    job->target       = m_target;
-    job->operation    = m_operation_mode;
-    job->delete_input = m_operation_mode == MeshBooleanOperation::Difference ? m_diff_delete_input : m_inter_delete_input;
-
+    auto       job          = std::make_shared<JobState>();
+    const bool delete_input = m_operation_mode == MeshBooleanOperation::Difference ? m_diff_delete_input : m_inter_delete_input;
     // Paintings are read here, on the main thread; the meshes are shared and never change in place.
     const bool keep_painting = wxGetApp().app_config->get_bool("keep_painting");
-    const auto input_of      = [keep_painting](const ModelVolume &mv) {
-        return JobState::Input{mv.id(), mv.mesh_ptr(), mv.get_matrix(), keep_painting ? mv.save_painting() : std::nullopt};
-    };
+    std::optional<MeshBooleanInput> input;
     if (m_target == MeshBooleanTarget::Part) {
-        ModelObject *mo       = selected_object();
-        const int    inst_idx = m_parent.get_selection().get_instance_idx();
-        if (mo == nullptr || inst_idx < 0 || inst_idx >= int(mo->instances.size()))
-            return;
-        const ModelInstance *mi = mo->instances[inst_idx];
-        job->object_id          = mo->id();
-        job->instance_id        = mi->id();
-        job->instance_matrix    = mi->get_matrix();
-        for (auto [list, inputs] : {std::pair{&m_list_a, &job->a}, std::pair{&m_list_b, &job->b}})
-            for (const ObjectID &id : *list) {
-                const int idx = volume_index(*mo, id);
-                if (idx < 0)
-                    return;
-                inputs->push_back(input_of(*mo->volumes[idx]));
-            }
+        if (const ModelObject *mo = selected_object())
+            input = capture_mesh_boolean_parts(*mo, m_parent.get_selection().get_instance_idx(), m_list_a, m_list_b, m_operation_mode,
+                                               delete_input, keep_painting);
     } else {
-        const Model &model = *m_parent.get_selection().get_model();
-        for (auto [list, inputs] : {std::pair{&m_list_a, &job->objects_a}, std::pair{&m_list_b, &job->objects_b}})
-            for (const ObjectID &id : *list) {
-                const int idx = object_index(model, id);
-                if (idx < 0)
-                    return;
-                const ModelObject    *mo = model.objects[idx];
-                JobState::ObjectInput input{id, {}, {}, {}};
-                for (const ModelInstance *mi : mo->instances) {
-                    input.instance_ids.push_back(mi->id());
-                    input.instance_matrices.push_back(mi->get_matrix());
-                }
-                for (const ModelVolume *mv : mo->volumes)
-                    input.volumes.push_back({input_of(*mv), mv->type()});
-                inputs->push_back(std::move(input));
-            }
+        input                 = capture_mesh_boolean_objects(*m_parent.get_selection().get_model(), m_list_a, m_list_b, m_operation_mode,
+                                                             delete_input, keep_painting);
         job->selected_objects = m_objects;
     }
+    if (!input)
+        return;
+    job->input = std::move(*input);
 
     m_job                     = job;
     m_running                 = true;
@@ -487,72 +414,9 @@ void GLGizmoMeshBoolean::execute()
                 JobState &job;
                 ~MarkProcessed() { job.processed = true; }
             } mark_processed{*job};
-            const auto cancel = [&ctl, &job]() { return job->cancel || ctl.was_canceled(); };
-            // Maps 0-100 onto [first, first + span] of the job's progress.
-            const auto progress_in = [&ctl, &status](float first, float span) {
-                return [&ctl, &status, first, span](float percent) { ctl.update_status(int(first + span * percent / 100.f), status); };
-            };
-            const auto to_world = [](TriangleMesh mesh, const Transform3d &matrix) {
-                mesh.transform(matrix, true);
-                MeshBoolean::ops::normalize_input(mesh);
-                return mesh;
-            };
-            // Part mode: the listed volumes. Object mode: each listed object's printed solid over all its instances,
-            // which takes the first half of the progress.
-            const size_t object_count = job->objects_a.size() + job->objects_b.size();
-            size_t       objects_done = 0;
-            const auto   meshes       = [&](const std::vector<JobState::Input> &parts, const std::vector<JobState::ObjectInput> &objects) {
-                std::vector<TriangleMesh> result;
-                for (const JobState::Input &input : parts)
-                    result.push_back(to_world(*input.mesh, job->instance_matrix * input.volume_matrix));
-                for (const JobState::ObjectInput &object : objects) {
-                    std::vector<TriangleMesh> solids, negatives;
-                    for (const Transform3d &instance : object.instance_matrices)
-                        for (const JobState::ObjectInput::Volume &volume : object.volumes) {
-                            if (volume.type == ModelVolumeType::MODEL_PART)
-                                solids.push_back(to_world(*volume.input.mesh, instance * volume.input.volume_matrix));
-                            else if (volume.type == ModelVolumeType::NEGATIVE_VOLUME)
-                                negatives.push_back(to_world(*volume.input.mesh, instance * volume.input.volume_matrix));
-                        }
-                    std::optional<TriangleMesh> solid =
-                        MeshBoolean::ops::solid(solids, negatives, cancel, progress_in(50.f * objects_done / object_count, 50.f / object_count));
-                    ++objects_done;
-                    if (!solid)
-                        return std::vector<TriangleMesh>();
-                    result.push_back(std::move(*solid));
-                }
-                return result;
-            };
-            const auto op_progress = job->target == MeshBooleanTarget::Object ? progress_in(50.f, 50.f) : progress_in(0.f, 100.f);
-
-            const std::vector<TriangleMesh> a = meshes(job->a, job->objects_a);
-            if (cancel())
-                return;
-            if (a.empty()) {
-                job->failed = true;
-                return;
-            }
-            switch (job->operation) {
-            case MeshBooleanOperation::Union:
-                job->results = {MeshBoolean::ops::union_all(a, cancel, op_progress)};
-                break;
-            case MeshBooleanOperation::Intersection:
-                job->results = {MeshBoolean::ops::intersect_all(a, cancel, op_progress, &job->failed)};
-                break;
-            case MeshBooleanOperation::Difference: {
-                const std::vector<TriangleMesh> b = meshes(job->b, job->objects_b);
-                if (cancel())
-                    return;
-                if (b.empty()) {
-                    job->failed = true;
-                    return;
-                }
-                // A part is cut by each tool in turn; an object by the union of the tool objects.
-                job->results = job->target == MeshBooleanTarget::Part ? MeshBoolean::ops::subtract_each(a, b, cancel, op_progress) :
-                                                                         MeshBoolean::ops::subtract_union(a, b, cancel, op_progress);
-                break;
-            }
-            }
+            job->plan = plan_mesh_boolean(
+                job->input, [&ctl, &job]() { return job->cancel || ctl.was_canceled(); },
+                [&ctl, &status](int percent) { ctl.update_status(percent, status); });
         },
         [this, alive, token, job](bool canceled, std::exception_ptr &eptr) {
             job->processed = true;
@@ -565,8 +429,8 @@ void GLGizmoMeshBoolean::execute()
                     BOOST_LOG_TRIVIAL(error) << "Mesh boolean failed";
                 }
                 // Shown as the gizmo's warning instead of an error dialog.
-                eptr        = nullptr;
-                job->failed = true;
+                eptr             = nullptr;
+                job->plan.failed = true;
             }
             if (!alive.expired())
                 on_job_finished(token, canceled, *job);
@@ -580,17 +444,16 @@ void GLGizmoMeshBoolean::on_job_finished(std::uint64_t token, bool canceled, con
     m_running = false;
     m_job.reset();
     m_parent.set_as_dirty();
-    if (canceled || job.cancel || m_state != EState::On)
+    if (canceled || job.cancel || job.plan.canceled || m_state != EState::On)
         return;
 
-    const bool has_result = !job.failed && std::any_of(job.results.begin(), job.results.end(), [](const auto &r) { return r.has_value(); });
-    if (!has_result) {
+    if (!job.plan.has_result()) {
         // Only an intersection that ran cleanly and found nothing means the inputs don't overlap.
-        m_warning = job.operation == MeshBooleanOperation::Intersection && !job.failed ? MeshBooleanWarning::NoOverlap :
-                                                                                          MeshBooleanWarning::Failed;
+        m_warning = job.input.operation == MeshBooleanOperation::Intersection && !job.plan.failed ? MeshBooleanWarning::NoOverlap :
+                                                                                                    MeshBooleanWarning::Failed;
         return;
     }
-    if (job.target == MeshBooleanTarget::Part)
+    if (job.input.target == MeshBooleanTarget::Part)
         apply_part_result(job);
     else
         apply_object_result(job);
@@ -602,79 +465,18 @@ void GLGizmoMeshBoolean::apply_part_result(const JobState &job)
     ModelObject     *mo        = selected_object();
     const int        obj_idx   = selection.get_object_idx();
     const int        inst_idx  = selection.get_instance_idx();
+    Model           &model     = wxGetApp().plater()->model();
 
     // Apply only to exactly the parts the job read, while the gizmo still shows them.
-    const auto unchanged = [mo](const JobState::Input &input) {
-        const int idx = volume_index(*mo, input.id);
-        return idx >= 0 && mo->volumes[idx]->mesh_ptr() == input.mesh && mo->volumes[idx]->get_matrix().matrix() == input.volume_matrix.matrix();
-    };
     if (m_target != MeshBooleanTarget::Part || mo == nullptr || inst_idx < 0 || inst_idx >= int(mo->instances.size()) ||
-        mo->id() != job.object_id || mo->instances[inst_idx]->id() != job.instance_id ||
-        mo->instances[inst_idx]->get_matrix().matrix() != job.instance_matrix.matrix() || !std::all_of(job.a.begin(), job.a.end(), unchanged) ||
-        !std::all_of(job.b.begin(), job.b.end(), unchanged)) {
+        mo->id() != job.input.object_id || mo->instances[inst_idx]->id() != job.input.instance_id || !mesh_boolean_applies_to(model, job.input)) {
         m_warning = MeshBooleanWarning::InputsChanged;
         return;
     }
 
-    // One undo step for the whole operation; the deletes below take none of their own.
-    Plater::TakeSnapshot snapshot(wxGetApp().plater(), "Mesh Boolean");
-    const std::string    suffix = operation_suffix(job.operation);
-    const bool           was_sinking = mo->min_z() < SINKING_Z_THRESHOLD;
-
-    // Puts the result where `like` is, in its frame, with its name, type and settings, and carries over the paintings.
-    std::vector<const ModelVolume*> new_volumes;
-    const auto replace = [&](TriangleMesh mesh, const JobState::Input &like, const std::vector<const JobState::Input *> &painted) {
-        const int    idx     = volume_index(*mo, like.id);
-        ModelVolume* old_vol = mo->volumes[idx];
-        mesh.transform(job.instance_matrix.inverse(), true);
-        ModelVolume* new_vol = mo->add_volume_from_object_mesh(*old_vol, std::move(mesh));
-        new_vol->name        = old_vol->name + " - " + suffix;
-        for (const JobState::Input *input : painted) {
-            if (!input->painting)
-                continue;
-            std::optional<TriangleSelector::SavedPainting> painting = input->painting;
-            painting->transform(like.volume_matrix.inverse() * input->volume_matrix);
-            new_vol->restore_painting(painting, true);
-        }
-        // The result takes the old volume's slot.
-        std::swap(mo->volumes[idx], mo->volumes.back());
-        mo->delete_volume(mo->volumes.size() - 1);
-        new_volumes.push_back(new_vol);
-    };
-
-    std::vector<const JobState::Input *> to_delete;
-    if (job.operation == MeshBooleanOperation::Difference) {
-        for (size_t i = 0; i < job.a.size(); ++i)
-            if (i < job.results.size() && job.results[i])
-                replace(*job.results[i], job.a[i], {&job.a[i]});
-        if (job.delete_input)
-            for (const JobState::Input &input : job.b)
-                to_delete.push_back(&input);
-    } else {
-        std::vector<const JobState::Input *> all;
-        for (const JobState::Input &input : job.a)
-            all.push_back(&input);
-        replace(*job.results.front(), job.a.front(), all);
-        // Union always consumes its inputs; Intersection keeps them unless asked.
-        if (job.operation == MeshBooleanOperation::Union || job.delete_input)
-            to_delete.assign(all.begin() + 1, all.end());
-    }
-
-    std::vector<ItemForDelete> items;
-    for (const JobState::Input *input : to_delete)
-        items.emplace_back(ItemType::itVolume, obj_idx, volume_index(*mo, input->id));
-    std::sort(items.begin(), items.end(), [](const ItemForDelete &l, const ItemForDelete &r) { return l.sub_obj_idx < r.sub_obj_idx; });
-    if (!items.empty())
-        wxGetApp().obj_list()->delete_from_model_and_list(items);
-
-    // Put the object back on the bed, unless it was sinking and still is. The result may end above the bed, or just
-    // below it, since mcut nudges the tool by a few microns when the parts share a plane. ensure_on_bed() leaves an
-    // object with auto-drop off where it is
-    if (!was_sinking || mo->min_z() >= SINKING_Z_THRESHOLD)
-        mo->ensure_on_bed();
-
+    const MeshBooleanApplied applied = apply_mesh_boolean(model, job.input, job.plan);
     reset_lists();
-    wxGetApp().plater()->update();
+    const std::vector<const ModelVolume *> new_volumes = applied.new_volumes;
     wxGetApp().obj_list()->select_item([obj_idx, new_volumes]() {
         wxDataViewItemArray items = wxGetApp().obj_list()->reorder_volumes_and_get_selection(obj_idx, [&new_volumes](const ModelVolume *volume) {
             return std::find(new_volumes.begin(), new_volumes.end(), volume) != new_volumes.end();
@@ -687,122 +489,15 @@ void GLGizmoMeshBoolean::apply_object_result(const JobState &job)
 {
     Model &model = wxGetApp().plater()->model();
     // Apply only to exactly the objects the job read, while the gizmo still shows the same selection.
-    const auto unchanged = [&model](const JobState::ObjectInput &input) {
-        const int idx = object_index(model, input.id);
-        if (idx < 0)
-            return false;
-        const ModelObject *mo = model.objects[idx];
-        if (mo->instances.size() != input.instance_ids.size() || mo->volumes.size() != input.volumes.size())
-            return false;
-        for (size_t i = 0; i < mo->instances.size(); ++i)
-            if (mo->instances[i]->id() != input.instance_ids[i] || mo->instances[i]->get_matrix().matrix() != input.instance_matrices[i].matrix())
-                return false;
-        for (size_t i = 0; i < mo->volumes.size(); ++i) {
-            const JobState::Input &volume = input.volumes[i].input;
-            if (mo->volumes[i]->id() != volume.id || mo->volumes[i]->mesh_ptr() != volume.mesh ||
-                mo->volumes[i]->get_matrix().matrix() != volume.volume_matrix.matrix())
-                return false;
-        }
-        return true;
-    };
-    if (m_target != MeshBooleanTarget::Object || m_objects != job.selected_objects ||
-        !std::all_of(job.objects_a.begin(), job.objects_a.end(), unchanged) || !std::all_of(job.objects_b.begin(), job.objects_b.end(), unchanged)) {
+    if (m_target != MeshBooleanTarget::Object || m_objects != job.selected_objects || !mesh_boolean_applies_to(model, job.input)) {
         m_warning = MeshBooleanWarning::InputsChanged;
         return;
     }
 
-    // One undo step for the whole operation; the deletes below take none of their own.
-    Plater::TakeSnapshot snapshot(wxGetApp().plater(), "Mesh Boolean");
-    const std::string    suffix = operation_suffix(job.operation);
-
-    // A new object in the place of `like`'s first instance, with its settings. The paintings of `from` are carried over,
-    // and so are their modifiers and support blockers and enforcers; negative volumes are already in the mesh. Painted
-    // modifiers are left out: they belong to a part of the source object.
-    std::vector<ModelObject *> new_objects;
-    const auto create = [&](TriangleMesh mesh, const JobState::ObjectInput &like, const std::vector<const JobState::ObjectInput *> &from) {
-        const ModelObject *src         = model.objects[object_index(model, like.id)];
-        const auto         source_of   = [&model](const JobState::ObjectInput *input) { return model.objects[object_index(model, input->id)]; };
-        const bool         was_sinking = std::any_of(from.begin(), from.end(), [&](const JobState::ObjectInput *input) {
-            return source_of(input)->min_z() < SINKING_Z_THRESHOLD;
-        });
-        ModelObject       *obj         = model.add_object();
-        obj->name              = src->name + " - " + suffix;
-        obj->config.assign_config(src->config);
-        // Auto-drop stays off if any source had it off, as when objects are merged.
-        obj->auto_drop = std::all_of(from.begin(), from.end(), [&](const JobState::ObjectInput *input) { return source_of(input)->auto_drop; });
-        ModelInstance *instance = obj->add_instance(*src->instances.front());
-        if (!instance->is_assemble_initialized())
-            instance->set_assemble_transformation(instance->get_transformation());
-        const Transform3d to_local = instance->get_matrix().inverse();
-
-        mesh.transform(to_local, true);
-        ModelVolume *result = obj->add_volume(std::move(mesh), ModelVolumeType::MODEL_PART, false);
-        result->name        = obj->name;
-        for (const JobState::ObjectInput *input : from) {
-            const ModelObject *source = model.objects[object_index(model, input->id)];
-            for (size_t v = 0; v < input->volumes.size(); ++v) {
-                const JobState::ObjectInput::Volume &volume = input->volumes[v];
-                if (volume.type == ModelVolumeType::NEGATIVE_VOLUME || volume.type == ModelVolumeType::PAINTED_MODIFIER)
-                    continue;
-                for (const Transform3d &instance_matrix : input->instance_matrices) {
-                    const Transform3d to_result = to_local * instance_matrix * volume.input.volume_matrix;
-                    if (volume.type != ModelVolumeType::MODEL_PART) {
-                        ModelVolume *carried = obj->add_volume(*source->volumes[v]);
-                        carried->set_transformation(Geometry::Transformation(to_result));
-                    } else if (volume.input.painting) {
-                        std::optional<TriangleSelector::SavedPainting> painting = volume.input.painting;
-                        painting->transform(to_result);
-                        result->restore_painting(painting, true);
-                    }
-                }
-            }
-        }
-        obj->invalidate_bounding_box();
-        // As for parts: on the bed, unless a source was sinking and the result still is.
-        if (!was_sinking || obj->min_z() >= SINKING_Z_THRESHOLD)
-            obj->ensure_on_bed();
-        new_objects.push_back(obj);
-    };
-
-    std::vector<const JobState::ObjectInput *> to_delete;
-    if (job.operation == MeshBooleanOperation::Difference) {
-        for (size_t i = 0; i < job.objects_a.size(); ++i)
-            if (i < job.results.size() && job.results[i]) {
-                create(*job.results[i], job.objects_a[i], {&job.objects_a[i]});
-                to_delete.push_back(&job.objects_a[i]);
-            }
-        if (job.delete_input)
-            for (const JobState::ObjectInput &input : job.objects_b)
-                to_delete.push_back(&input);
-    } else {
-        std::vector<const JobState::ObjectInput *> all;
-        for (const JobState::ObjectInput &input : job.objects_a)
-            all.push_back(&input);
-        create(*job.results.front(), job.objects_a.front(), all);
-        // The result replaces the first object. Union always consumes the others; Intersection keeps them unless asked.
-        if (job.operation == MeshBooleanOperation::Union || job.delete_input)
-            to_delete = all;
-        else
-            to_delete.push_back(all.front());
-    }
-
-    // Add the new objects and tell the plates first, then delete the sources.
-    ObjectList *obj_list = wxGetApp().obj_list();
-    for (ModelObject *obj : new_objects) {
-        const int idx = object_index(model, obj->id());
-        obj_list->notify_instance_updated(idx);
-        obj_list->add_object_to_list(size_t(idx));
-    }
-    std::vector<ItemForDelete> items;
-    for (const JobState::ObjectInput *input : to_delete)
-        items.emplace_back(ItemType::itObject, object_index(model, input->id), -1);
-    std::sort(items.begin(), items.end(), [](const ItemForDelete &l, const ItemForDelete &r) { return l.obj_idx < r.obj_idx; });
-    if (!items.empty())
-        obj_list->delete_from_model_and_list(items);
-
+    const MeshBooleanApplied applied = apply_mesh_boolean(model, job.input, job.plan);
     reset_lists();
-    wxGetApp().plater()->update();
-    obj_list->select_item(obj_list->GetModel()->GetItemById(object_index(model, new_objects.front()->id())));
+    ObjectList *obj_list = wxGetApp().obj_list();
+    obj_list->select_item(obj_list->GetModel()->GetItemById(object_index(model, applied.new_objects.front()->id())));
     obj_list->update_selections_on_canvas();
 }
 

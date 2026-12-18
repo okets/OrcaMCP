@@ -164,6 +164,7 @@ add_executable(${_TEST_NAME}_tests
     test_mcp_atomic_write.cpp
     test_mesh_health.cpp
     test_mesh_repair.cpp
+    test_mcp_mesh_boolean.cpp
     test_part_edits.cpp
     test_arrange_options.cpp
     test_instance_edits.cpp

@@ -297,6 +297,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/Gizmos/GLGizmoMeasure.hpp
     GUI/Gizmos/GLGizmoMeshBoolean.cpp
     GUI/Gizmos/GLGizmoMeshBoolean.hpp
+    GUI/MeshBooleanOps.cpp
+    GUI/MeshBooleanOps.hpp
     GUI/Gizmos/GLGizmoMmuSegmentation.cpp
     GUI/Gizmos/GLGizmoMmuSegmentation.hpp
     GUI/Gizmos/GLGizmoMove.cpp
@@ -617,6 +619,9 @@ set(SLIC3R_GUI_SOURCES
     GUI/OrcaMCP/OrcaMCPNextSteps.hpp
     GUI/OrcaMCP/OrcaMCPNextSteps.cpp
     GUI/OrcaMCP/OrcaMCPMeshTools.cpp
+    GUI/OrcaMCP/OrcaMCPMeshBoolean.cpp
+    GUI/OrcaMCP/OrcaMCPMeshBoolean.hpp
+    GUI/OrcaMCP/OrcaMCPMeshBooleanTools.cpp
     GUI/OrcaMCP/OrcaMCPBedExclusion.hpp
     GUI/OrcaMCP/OrcaMCPBedExclusion.cpp
     GUI/OrcaMCP/OrcaMCPRenderLight.hpp

@@ -3,6 +3,7 @@
 
 #include "GLGizmoBase.hpp"
 #include "GLGizmosCommon.hpp"
+#include "slic3r/GUI/MeshBooleanOps.hpp"
 #include "libslic3r/ObjectID.hpp"
 #include "libslic3r/Point.hpp"
 
@@ -22,18 +23,6 @@ class ModelObject;
 namespace GUI {
 
 class Selection;
-
-// Part mode works on the parts of one object, object mode on several whole objects.
-enum class MeshBooleanTarget {
-    Part,
-    Object,
-};
-
-enum class MeshBooleanOperation {
-    Union,
-    Difference,
-    Intersection,
-};
 
 // Why the last operation did not change the model. Messages are translated where they are shown.
 enum class MeshBooleanWarning {

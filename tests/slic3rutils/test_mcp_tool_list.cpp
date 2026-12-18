@@ -260,7 +260,7 @@ const std::set<std::string> response_words_named_in_descriptions{"slice_run",   
                                                                   "export_started", "cut_info_invalidated_for", "new_object_ids",
                                                                   "arrange_options", "fill_bed_started", "object_id_changes",
                                                                   "instances_on_no_plate", "undo_warning", "slice_started",
-                                                                  "print_options"};
+                                                                  "print_options", "mesh_warning", "mesh_warning_reason"};
 
 } // namespace
 

@@ -30,7 +30,7 @@ into a call that reports success and changes nothing. See [Error Handling](#erro
 | Category | Tools |
 |----------|-------|
 | **Scene** | `get_scene_info`, `new_project`, `load_project`, `restore_unsaved_items`, `save_project`, `export_3mf`, `export_stl` |
-| **Models** | `load_model`, `auto_orient`, `arrange_objects`, `get_object_info`, `get_mesh_health`, `repair_mesh`, `get_object_components`, `rename_object`, `set_object_printable`, `split_object`, `add_primitive_object`, `add_volume`, `set_volume_type`, `assemble_objects`, `merge_parts`, `invalidate_cut_info`, `reload_from_disk`, `replace_volume_with_file` |
+| **Models** | `load_model`, `auto_orient`, `arrange_objects`, `get_object_info`, `get_mesh_health`, `repair_mesh`, `get_object_components`, `rename_object`, `set_object_printable`, `split_object`, `add_primitive_object`, `add_volume`, `set_volume_type`, `assemble_objects`, `merge_parts`, `mesh_boolean`, `invalidate_cut_info`, `reload_from_disk`, `replace_volume_with_file` |
 | **Transforms** | `move_object`, `drop_to_bed`, `rotate_object`, `scale_object`, `mirror_object`, `flatten_object`, `clone_object`, `set_instance_count`, `fill_bed_with_instances`, `cut_object`, `delete_object`, `transform_objects` |
 | **Plates** | `add_plate`, `select_plate`, `delete_plate`, `order_objects`, `set_prime_tower_position`, `set_plate_settings` |
 | **Config** | `get_presets`, `install_presets`, `get_edited_presets`, `get_config_values`, `select_preset`, `apply_config`, `clone_preset`, `save_preset`, `delete_preset`, `reset_preset`, `get_valid_config_keys` |
@@ -1239,6 +1239,47 @@ fails, the parts are joined without it and `boolean` says so, with the app's not
 a cut: the app ends the cut's link for the others (`cut_info_invalidated_for`). Refused for one part
 with one shell (nothing to merge). One undo step; `next_steps` points at `get_mesh_health` or
 `get_object_components` when the result has open edges or several shells.
+
+---
+
+### mesh_boolean
+Union, difference or intersection, as the Mesh Boolean tool (gizmo) does, of one object's parts or of whole
+objects. It runs the gizmo's own steps (`MeshBooleanOps`): what it reads is captured on the main thread, the
+boolean (MCUT, with CGAL where the gizmo falls back to it) runs on the call's thread within its wait, and the
+result is applied under one "Mesh Boolean" undo step only if every input is still as captured.
+
+**Parameters:**
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `operation` | string | Yes | `union`, `difference` or `intersection` |
+| `object_id` | integer | One of these two | Part mode: the object whose parts are combined; give `volume_ids` with it |
+| `volume_ids` | array | With `object_id` | The parts, the source first (difference: the parts to subtract from); any type but a painted modifier |
+| `tool_volume_ids` | array | Difference with `object_id` | The parts to subtract |
+| `object_ids` | array | One of these two | Object mode: whole objects, the source first (difference: the objects to subtract from) |
+| `tool_object_ids` | array | Difference with `object_ids` | The objects to subtract |
+| `delete_input` | boolean | No | Difference: delete the tools; intersection: delete the inputs but the source. Not for a union, which always does |
+| `keep_painting` | boolean | No | Remap the inputs' painting onto the result; left out: the app's setting (`keep_painting_from`) |
+
+A union and an intersection take two or more inputs; a difference one or more in each list, no input in
+both. In part mode the result replaces the first part in its place (`result_volume_ids`), named
+"<name> - <operation>" with its type and settings; deleted parts are `deleted_volume_ids` (their ids before
+the call). In object mode every instance must lie wholly on one plate and no object may be a piece of a cut;
+each object enters as the volume it prints (its parts over every instance, less its negative volumes), and
+each result is a new object, the last (`new_object_ids`, `objects` with their placement), with the source's
+settings and first instance's place, its modifiers and support blockers and enforcers carried over; the
+inputs it replaced are `deleted_object_ids`, and `object_id_changes` lists every object renumbered. A
+difference leaves a source the tools leave nothing of as it was (`unchanged_volume_ids` /
+`unchanged_object_ids`). The result is put on the bed unless it was sinking. An error, and nothing changed:
+inputs that do not overlap (intersection), a boolean that fails (check `get_mesh_health`), one that takes
+longer than the call may wait, or inputs changed in the app meanwhile. An open toolbar tool is closed first
+(`closed_toolbar_tool`). Refused while an arrange, orient or bed fill runs.
+
+With faces in the same plane (two equal cubes side by side), MCUT nudges the tool by microns and can leave
+slivers a few microns thick on those faces, as in the gizmo: the volume is right, the box may reach the
+tool's far side.
+
+`merge_parts` is the object list's other Mesh boolean: every part of one object unioned, its negative volumes
+subtracted, with no lists.
 
 ---
 

@@ -2006,6 +2006,75 @@
       "summary": "Merge an object's parts into one part"
     },
     {
+      "category": "Models",
+      "description": "Combine meshes as the Mesh Boolean tool (gizmo) does: union, difference or intersection, of one object's parts or of whole objects. Parts: object_id with volume_ids (get_object_info's volumes, any type but a painted modifier); the result replaces the first listed volume in its place, with its name plus \" - <operation>\", type and settings. Objects: object_ids, every instance wholly on one plate, none a piece of a cut; each object enters as the volume it prints (its parts over every instance, less its negative volumes), and the result is a new object, the last, with the first object's settings and first instance's place; modifiers and support blockers and enforcers are carried over. A union and an intersection take two or more in volume_ids / object_ids, the first being the source; a union always deletes the other inputs, an intersection only with delete_input. A difference subtracts tool_volume_ids / tool_object_ids from each entry of volume_ids / object_ids, each one replaced by its own result; the tools are deleted only with delete_input; a source the cut leaves nothing of stays as it was (unchanged_*_ids). The result is put on the bed. Painting is remapped onto the result with keep_painting (left out: the app's setting). One undo step, \"Mesh Boolean\". An open toolbar tool is closed first (closed_toolbar_tool). Nothing changes when the meshes do not overlap (intersection), when the boolean fails (check get_mesh_health; repair_mesh may help), or when it takes longer than this call may wait. Refused while an arrange, orient or bed fill runs. merge_parts is the object list's other Mesh boolean: every part of one object unioned, negative volumes subtracted.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "delete_input": {
+            "description": "Difference: delete the tools; intersection: delete the inputs but the source. Default false. Not for a union, which always deletes them",
+            "type": "boolean"
+          },
+          "keep_painting": {
+            "description": "Remap the inputs' painting (colour, supports, seams, fuzzy skin) onto the result instead of clearing it. Left out: the app's \"Keep painted feature after mesh change\" setting, which keep_painting_from names",
+            "type": "boolean"
+          },
+          "object_id": {
+            "description": "Combine parts of this object (0-based). Give volume_ids with it. Instead of object_ids",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "object_ids": {
+            "description": "Combine whole objects, the source first (difference: the objects to subtract from). Instead of object_id",
+            "items": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "operation": {
+            "description": "union: one mesh of all; difference: the tools cut from each source; intersection: the volume they all share",
+            "enum": [
+              "union",
+              "difference",
+              "intersection"
+            ],
+            "type": "string"
+          },
+          "tool_object_ids": {
+            "description": "Difference with object_ids: the objects to subtract",
+            "items": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "tool_volume_ids": {
+            "description": "Difference with object_id: the parts to subtract",
+            "items": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "volume_ids": {
+            "description": "With object_id: the parts to combine, the source first (difference: the parts to subtract from)",
+            "items": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "operation"
+        ],
+        "type": "object"
+      },
+      "name": "mesh_boolean",
+      "summary": "Union, subtract or intersect meshes"
+    },
+    {
       "category": "Transforms",
       "description": "Mirror an object across a plate axis, not the object's own: axis=z flips it top to bottom on the bed whatever its rotation. Mirroring is about the object's bounding-box centre, so it stays where it is, and a resting object stays on the bed (Z=0), as in the GUI. The response carries rotate_object's placement fields. With volume_id, that volume (a part or modifier) is mirrored about its own centre within the object, across the plate axis on instance 0.",
       "inputSchema": {

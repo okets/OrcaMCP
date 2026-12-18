@@ -40,7 +40,7 @@ json quick_start()
             {"load_and_slice", "load_model -> slice_all -> wait_for_slice -> get_print_estimate -> export_gcode"},
             {"supports", "apply_config enable_support, support_type (set_object_config: one object); paint_object mode support; render_plate_view layer_view"},
             {"modify_object", "get_scene_info (object_id) -> transform tools"},
-            {"parts", "split_object, add_volume, set_volume_type, assemble_objects, merge_parts; transforms, delete_object and set_object_config take volume_id"},
+            {"parts", "split_object, add_volume, set_volume_type, assemble_objects, merge_parts, mesh_boolean; transforms, delete_object and set_object_config take volume_id"},
             {"visualize", "render_plate_view save_to_file=true; check uniform_image first"}
         }}
     };
