@@ -696,6 +696,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/OrcaMCP/OrcaMCPPrinterUtils.cpp
     GUI/OrcaMCP/OrcaMCPPrintOptions.hpp
     GUI/OrcaMCP/OrcaMCPPrintOptions.cpp
+    GUI/OrcaMCP/OrcaMCPUploadPath.hpp
+    GUI/OrcaMCP/OrcaMCPUploadPath.cpp
     GUI/OrcaMCP/OrcaMCPPrinterTools.cpp
     GUI/OrcaMCP/OrcaMCPPrinterControl.hpp
     GUI/OrcaMCP/OrcaMCPPrinterControl.cpp

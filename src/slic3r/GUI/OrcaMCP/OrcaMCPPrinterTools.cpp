@@ -6,6 +6,7 @@
 #include "OrcaMCPPrinterControl.hpp"
 #include "OrcaMCPPrinterUtils.hpp"
 #include "OrcaMCPPrintOptions.hpp"
+#include "OrcaMCPUploadPath.hpp"
 #include "OrcaMCPProjectMatch.hpp"
 #include "OrcaMCPSliceEstimate.hpp"
 #include "slic3r/GUI/GUI.hpp"
@@ -508,6 +509,9 @@ void OrcaMCPServer::register_printer_tools()
                 {"file_name", {
                     {"type", "string"},
                     {"description", "Name to store the upload under (default: the plate's own output file name). "
+                                    "May name a folder on the printer's storage, \"Models/PETG/Cube.gcode\", on a "
+                                    "print host that uploads into folders (OctoPrint, PrusaLink, PrusaConnect, Moonraker, "
+                                    "Creality Print, AstroBox, FlashAir, Obico); refused on any other, which would drop it. "
                                     "Direct sends only."}
                 }},
                 {"all_plates", {
@@ -602,6 +606,11 @@ void OrcaMCPServer::register_printer_tools()
             if (!prep_error.empty())
                 return error_response(prep_error);
 
+            std::string                    name_refusal;
+            const std::optional<UploadName> upload_name = read_upload_name(file_name, host_type, name_refusal);
+            if (!upload_name)
+                return error_response(name_refusal);
+
             // Off the main thread: the material station round-trip, so the GUI is never blocked on it.
             std::unique_ptr<Slic3r::PrintHost> host = make_print_host(cfg);
             if (!host)
@@ -681,7 +690,8 @@ void OrcaMCPServer::register_printer_tools()
 
             nlohmann::json response = {{"status", "queued"},
                                        {"host_type", host_type},
-                                       {"file_name", uploaded_file_name},
+                                       {"file_name", upload_name->name.empty() ? uploaded_file_name : upload_name->name},
+                                       {"folder", upload_name->folder},
                                        {"material_mappings", mappings_report},
                                        {"start_print", start_print},
                                        {"note", "Upload progress is shown in OrcaSlicer; poll get_printer_status."}};

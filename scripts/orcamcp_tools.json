@@ -3885,7 +3885,7 @@
             "type": "boolean"
           },
           "file_name": {
-            "description": "Name to store the upload under (default: the plate's own output file name). Direct sends only.",
+            "description": "Name to store the upload under (default: the plate's own output file name). May name a folder on the printer's storage, \"Models/PETG/Cube.gcode\", on a print host that uploads into folders (OctoPrint, PrusaLink, PrusaConnect, Moonraker, Creality Print, AstroBox, FlashAir, Obico); refused on any other, which would drop it. Direct sends only.",
             "type": "string"
           },
           "flow_calibration": {

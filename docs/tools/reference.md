@@ -4907,7 +4907,7 @@ look at a dialog or to test a refusal.
 | `time_lapse` | boolean | No | Ask the printer to record a time-lapse (default `false`) |
 | `use_material_station`, `material_mappings` | | No | `use_material_station` defaults to on when the printer reports a station, unless the printer profile uses manual filament change (an `info_messages` line says so, when the station was left off); a non-empty `material_mappings` without `use_material_station` implies `true`. Direct sends to a Flashforge host with local-API credentials only (`true`, or a mapping, is refused anywhere else); see Material mapping below |
 | `allow_material_mismatch` | boolean | No | Send even when a mapped slot holds another material family than the filament it feeds (default `false`); see Material mismatch below. As `use_material_station`, a Flashforge with local-API credentials only |
-| `file_name` | string | No | Name to store the upload under. Direct sends only |
+| `file_name` | string | No | Name to store the upload under. Direct sends only. May name a folder on the printer's storage, `"Models/PETG/Cube.gcode"`, on a host that uploads into folders (OctoPrint, PrusaLink, PrusaConnect, Moonraker, Creality Print, AstroBox, FlashAir, Obico): relative, `/` between folders, no `..`. Refused on any other host, which would drop the folder; the answer's `file_name` and `folder` say where it went |
 | `all_plates` | boolean | No | Dialog sends only (`direct: false`): send every plate |
 
 Refused, as the GUI's Print and Send buttons are off, when a plate it would send failed the check
@@ -4946,6 +4946,7 @@ console carries no options). The same holds for `use_material_station: true` and
   "status": "queued",
   "host_type": "flashforge",
   "file_name": "vase.gcode.3mf",
+  "folder": "",
   "start_print": true,
   "material_mappings": [{"tool_id": 0, "slot_id": 1, "color_delta_e": 2.1}],
   "print_options": {

@@ -263,6 +263,10 @@ bool Moonraker::upload(PrintHostUpload upload_data, ProgressFn progress_fn, Erro
     auto http = Http::post(std::move(url));
     set_auth(http);
     http.form_add("root", root);
+    //ORCA: the name's folder goes in Moonraker's "path" field, as OctoPrint's upload sends it; without it
+    //      a name like "Models/PETG/Cube.gcode" from the Print Host dialog or MCP landed in the root.
+    if (!upload_parent_path.empty())
+        http.form_add("path", upload_parent_path.generic_string());
     if (!plateindex.empty())
         http.form_add("plateindex", plateindex);
     http.form_add("print", want_start ? "true" : "false");

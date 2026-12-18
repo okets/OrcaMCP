@@ -138,6 +138,7 @@ struct MoonrakerUpload
     std::string  multipart;
     std::vector<std::string> starts;
     std::vector<std::string> errors;
+    std::string  folder; // the upload name's folder, as the Print Host dialog or MCP's file_name gives it
 
     bool send(const std::string& plate, PrintHostPostUploadAction action = PrintHostPostUploadAction::StartPrint)
     {
@@ -154,6 +155,8 @@ struct MoonrakerUpload
         if (data.use_3mf)
             data.extended_info["plateindex"] = plate;
         data.upload_path = data.use_3mf ? "job.gcode.3mf" : "job.gcode";
+        if (!folder.empty())
+            data.upload_path = boost::filesystem::path(folder) / data.upload_path;
         data.post_action = action;
         const ScopedTemporaryFile file;
         boost::filesystem::ofstream(file.path()) << "; test upload\n";
@@ -223,6 +226,22 @@ TEST_CASE("The Moonraker print host starts plain G-code by filename alone", "[Pr
     CHECK_THAT(job.multipart, !Catch::Matchers::ContainsSubstring("plateindex"));
     REQUIRE(job.starts.size() == 1);
     CHECK(nlohmann::json::parse(job.starts.front()) == nlohmann::json{{"filename", "job.gcode"}});
+}
+
+TEST_CASE("The Moonraker print host uploads into the folder the name gives", "[PrintHost][Moonraker]")
+{
+    MoonrakerUpload job;
+    job.folder = "Models/PETG";
+    REQUIRE(job.send("", PrintHostPostUploadAction::None));
+    CHECK_THAT(job.multipart, Catch::Matchers::ContainsSubstring("name=\"path\"\r\n\r\nModels/PETG\r\n"));
+    CHECK_THAT(job.multipart, Catch::Matchers::ContainsSubstring("filename=\"job.gcode\""));
+}
+
+TEST_CASE("The Moonraker print host sends no folder for a name without one", "[PrintHost][Moonraker]")
+{
+    MoonrakerUpload job;
+    REQUIRE(job.send("", PrintHostPostUploadAction::None));
+    CHECK_THAT(job.multipart, !Catch::Matchers::ContainsSubstring("name=\"path\""));
 }
 
 TEST_CASE("The Moonraker print host only uploads when no print is requested", "[PrintHost][Moonraker]")
