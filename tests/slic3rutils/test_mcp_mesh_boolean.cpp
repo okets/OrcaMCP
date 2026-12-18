@@ -256,11 +256,13 @@ TEST_CASE("A Mesh Boolean plan applies only to inputs as they were captured", "[
 
 TEST_CASE("A difference of whole objects cuts primitives placed by their instances", "[McpMeshBoolean][orcamcp]")
 {
-    // Two 20 mm cubes centred on their own origin, as the canvas's Add Primitive makes them, half overlapping.
+    // Cubes centred on their own origin, as the canvas's Add Primitive makes them: a 20 mm one, and a 30 mm tool over its
+    // right half that shares no face plane with it (on faces in one plane MCUT nudges the tool by microns and leaves
+    // slivers, whose volume differs by platform).
     Model model;
-    for (const double x : {100., 110.}) {
+    for (const auto& [size, x] : {std::pair{20., 100.}, std::pair{30., 115.}}) {
         ModelObject& object = *model.add_object();
-        object.add_volume(cube_at(20., Vec3d(-10., -10., -10.)), false);
+        object.add_volume(cube_at(size, Vec3d(-size / 2., -size / 2., -size / 2.)), false);
         object.add_instance()->set_offset(Vec3d(x, 100., 10.));
     }
     auto input = capture_mesh_boolean_objects(model, {model.objects[0]->id()}, {model.objects[1]->id()}, MeshBooleanOperation::Difference,
@@ -268,7 +270,8 @@ TEST_CASE("A difference of whole objects cuts primitives placed by their instanc
     REQUIRE(input);
     MeshBooleanPlan plan = plan_mesh_boolean(*input);
     REQUIRE(plan.has_result());
-    // The half outside the tool is left. Its box is not checked: with faces in the same plane, MCUT nudges the tool by
-    // microns and leaves slivers a few microns thick on those faces across the tool's span (as the gizmo does).
-    CHECK_THAT(plan.results.front()->volume(), WithinAbs(4000., 1.));
+    // The half outside the tool is left: x 90..100 of the 20 mm cube.
+    CHECK_THAT(plan.results.front()->volume(), WithinAbs(10. * 20. * 20., 1.));
+    const BoundingBoxf3 box = plan.results.front()->bounding_box();
+    CHECK_THAT(box.size().x(), WithinAbs(10., 0.01));
 }
