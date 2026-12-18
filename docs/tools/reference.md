@@ -2336,7 +2336,9 @@ Each slot's `color_source` is observed, by comparing the colours before and afte
 `unchanged`, `remembered` (the colour last saved for that printer), `default` (`#26A69A`, upstream's
 fill for a slot nothing was saved for) or `other`. `colors_source` sums them up: `unchanged`, the
 one source every changed slot shares, or `mixed`. `set_filament_color` and `select_preset {slot}`
-save the colours for the selected printer, so a switch away and back returns them. An unknown printer name is an error.
+save the colours for the selected printer, so a switch away and back returns them. The remembered filaments
+apply only to a project that is unsaved and uses filament 1 alone (upstream #18093): a saved project, or one using
+another filament, keeps its own filaments and colours across the switch. An unknown printer name is an error.
 
 ---
 

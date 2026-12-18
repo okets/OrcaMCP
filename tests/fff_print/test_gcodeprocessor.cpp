@@ -1461,6 +1461,7 @@ std::string read_text_file(const std::string &path)
 struct PostProcessedFile
 {
     ScopedTemporaryFile file{".gcode"};
+    Print               print; // Orca: the post-process pass reads the Print's wipe tower statistics, as do_export sets it
     GCodeProcessor      processor;
     std::string         gcode;
 
@@ -1472,6 +1473,7 @@ struct PostProcessedFile
         FullPrintConfig config;
         config.gcode_flavor.value = gcfMarlinFirmware;
         processor.set_machine(Machine::from_bambu_flag(bambu));
+        processor.set_print(&print);
         processor.apply_config(config);
         processor.initialize(file.string());
         processor.initialize_result_moves();

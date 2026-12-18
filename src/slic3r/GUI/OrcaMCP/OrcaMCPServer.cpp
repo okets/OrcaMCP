@@ -1523,7 +1523,9 @@ void OrcaMCPServer::register_builtin_tools()
         "With type 'printer', the response lists the resulting filaments (slot, preset, colour, "
         "previous_color) and, per slot, color_source as observed across the switch: 'unchanged', "
         "'remembered' (the colour last saved for that printer, applied by Remember printer configuration, "
-        "on by default), 'default' (#26A69A for a slot nothing was saved for) or 'other'. colors_source "
+        "on by default, and only to a project that is unsaved and uses filament 1 alone: a saved project, "
+        "or one using another filament, keeps its filaments and colours), 'default' (#26A69A for a slot "
+        "nothing was saved for) or 'other'. colors_source "
         "sums them up, 'mixed' when they differ. To change individual settings, use apply_config.",
         {
             {"type", "object"},

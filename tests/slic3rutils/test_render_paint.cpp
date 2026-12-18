@@ -10,6 +10,7 @@
 #include "slic3r/GUI/OrcaMCP/OrcaMCPPaintModel.hpp"
 #include "slic3r/GUI/OrcaMCP/OrcaMCPRenderMath.hpp"
 #include "slic3r/GUI/OrcaMCP/OrcaMCPRenderPaint.hpp"
+#include "slic3r/GUI/GUI_Colors.hpp"
 #include "slic3r/GUI/OrcaMCP/OrcaMCPRenderRequest.hpp"
 
 // render_plate_view's paint: the tints and their colours, the painted facets and the legend that counts them, and the
@@ -53,21 +54,23 @@ TEST_CASE("The support and seam tints are the paint panels' own colours", "[Rend
     REQUIRE(tints.size() == 4);
     CHECK(tints[0].channel == "support");
     CHECK(tints[0].state == 1);
-    CHECK(tints[0].color == TriangleSelectorGUI::enforcers_color);
+    CHECK(tints[0].color == ui_colors().enforcer);
     CHECK(tints[1].state == 2);
-    CHECK(tints[1].color == TriangleSelectorGUI::blockers_color);
-    // The gizmos' colours as written in GLGizmoPainterBase.cpp: a change there is a change of what the panels show.
-    CHECK(tints[0].color == ColorRGBA(0.5f, 1.f, 0.5f, 1.f));
-    CHECK(tints[1].color == ColorRGBA(1.f, 0.5f, 0.5f, 1.f));
+    CHECK(tints[1].color == ui_colors().blocker);
     CHECK(tints[2].channel == "seam");
-    CHECK(tints[3].color == TriangleSelectorGUI::blockers_color);
+    CHECK(tints[3].color == ui_colors().blocker);
+    // The colour set the user chose, as the panels draw with it.
+    set_ui_color_set("tritan");
+    CHECK(paint_tints({"support"}, {}, {})[0].color == ui_colors().enforcer);
+    CHECK(paint_tints({"support"}, {}, {})[0].color != paint_tints({"support"}, {}, {})[1].color);
+    set_ui_color_set("default");
 }
 
 TEST_CASE("Fuzzy skin has an enforcer tint only", "[RenderPaint][orcamcp]")
 {
     const auto tints = paint_tints({"fuzzy_skin"}, {}, {});
     REQUIRE(tints.size() == 1);
-    CHECK(tints[0].color == TriangleSelectorGUI::enforcers_color);
+    CHECK(tints[0].color == ui_colors().enforcer);
     CHECK(paint_channel_of(tints[0]).mode == PaintMode::FuzzySkin);
 }
 
@@ -154,8 +157,16 @@ TEST_CASE("The eight texture colours differ from each other, the object palette,
     std::vector<ColorRGBA> others;
     for (int i = 0; i < 12; ++i)
         others.push_back(object_palette_color(i));
-    others.push_back(TriangleSelectorGUI::enforcers_color);
-    others.push_back(TriangleSelectorGUI::blockers_color);
+    // The gizmos' two in every colour set, light and dark.
+    for (const bool dark : {false, true})
+        for (const char* set : {"default", "deutan", "protan", "tritan"}) {
+            set_ui_dark_mode(dark);
+            set_ui_color_set(set);
+            others.push_back(ui_colors().enforcer);
+            others.push_back(ui_colors().blocker);
+        }
+    set_ui_dark_mode(false);
+    set_ui_color_set("default");
     others.push_back(GLVolume::NEUTRAL_COLOR);
     for (int a = 0; a < 8; ++a) {
         for (const ColorRGBA& other : others)
@@ -199,7 +210,7 @@ TEST_CASE("The legend counts a cube's support enforcers and blockers and their a
     REQUIRE(legend.size() == 2);
     CHECK(legend[0]["label"] == "support enforcer");
     CHECK(legend[0]["state_name"] == "enforcer");
-    CHECK(legend[0]["color"] == "#80ff80");
+    CHECK(legend[0]["color"] == hex_color(gizmo_enforcer_color()));
     REQUIRE(legend[0]["objects"].size() == 1);
     CHECK(legend[0]["objects"][0]["object_id"] == 3);
     CHECK(legend[0]["objects"][0]["facets"] == 4);

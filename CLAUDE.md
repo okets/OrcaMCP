@@ -1403,7 +1403,6 @@ new fork-only fix lands in an upstream file.
 
 ```bash
 U(){ git show "upstream/main:$1"; }
-echo "A worker thread calls show_error_info directly (4d76a06287):     $(U src/slic3r/GUI/Jobs/BoostThreadWorker.hpp | grep -c 'show_error_info')"
 echo "B ~GLCanvas3D calls reset_volumes (f599bda795):                  $(U src/slic3r/GUI/GLCanvas3D.cpp | awk '/^GLCanvas3D::~GLCanvas3D/{f=1} f&&/reset_volumes/{print "yes"; exit} f&&/^}/{print "no"; exit}')"
 echo "F error panel: Wrap( without Layout() (f5ff97bfa1):             $(U src/slic3r/GUI/SelectMachine.cpp | grep -c 'Wrap(') Wrap / $(U src/slic3r/GUI/SelectMachine.cpp | grep -A3 'Wrap(' | grep -c 'Layout()') Layout"
 echo "G dead [this] capture CameraPopup (merge 476df4364e):            $(U src/slic3r/GUI/CameraPopup.cpp | grep -c 'Bind(wxEVT_TOGGLEBUTTON, \[this\](wxCommandEvent &e)')"
@@ -1565,7 +1564,7 @@ wx after libslic3r headers -- `PartPlate.hpp` does -- fails in `wx/msw/private.h
 force-includes `slic3r/win_platform.hpp` for the test target when the PCH is off, as `src/slic3r/CMakeLists.txt`
 does for the library (`tests/slic3rutils/CMakeLists.txt`). On a non-zero, take upstream's line and drop ours. With `<Windows.h>` in every test, an upstream test that names a
 variable after one of its macros (`small`, `near`, `far`, `interface`) fails on Windows only: ours renames it
-(`test_mcp_cad.cpp`'s `small`, now `tiny`, 2026-12-06). After every merge, grep upstream's new tests for those names.
+(`test_mcp_cad.cpp`'s `small` on 2026-12-06; upstream renamed it `small_radius` itself, 2026-12-18). After every merge, grep upstream's new tests for those names.
 
 Item V is a move, not a fix: upstream builds the object list's warning-icon tooltip inside
 `ObjectList::get_mesh_errors_info`, which needs the list. Ours moves the body into the free function

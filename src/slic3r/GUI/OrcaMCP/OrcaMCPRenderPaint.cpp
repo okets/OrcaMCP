@@ -1,4 +1,5 @@
 #include "OrcaMCPRenderPaint.hpp"
+#include "slic3r/GUI/GUI_Colors.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -16,15 +17,18 @@ const std::vector<std::string>& paint_channel_names()
     return names;
 }
 
-ColorRGBA gizmo_enforcer_color() { return TriangleSelectorGUI::enforcers_color; }
-ColorRGBA gizmo_blocker_color() { return TriangleSelectorGUI::blockers_color; }
+// The colour set the user chose (Preferences' colour-blind sets), as the paint panels draw with it.
+ColorRGBA gizmo_enforcer_color() { return ui_colors().enforcer; }
+ColorRGBA gizmo_blocker_color() { return ui_colors().blocker; }
 
 ColorRGBA texture_layer_color(int slot)
 {
-    // Chosen to stay apart from object_palette_color's twelve, the gizmos' two and the neutral grey (tested).
+    // Chosen to stay apart from object_palette_color's twelve, the gizmos' two in every colour set, light
+    // and dark, and the neutral grey (tested). Slots 1, 3 and 5 were green, chartreuse and red until the
+    // colour sets (upstream b493101022) gave the gizmos colours next to those.
     static const ColorRGBA table[8] = {
-        {1.00f, 0.00f, 1.00f, 1.f}, {0.00f, 1.00f, 0.00f, 1.f}, {0.30f, 1.00f, 1.00f, 1.f}, {0.70f, 1.00f, 0.00f, 1.f},
-        {1.00f, 0.45f, 1.00f, 1.f}, {1.00f, 0.00f, 0.00f, 1.f}, {0.00f, 1.00f, 0.50f, 1.f}, {0.90f, 0.90f, 0.40f, 1.f},
+        {1.00f, 0.00f, 1.00f, 1.f}, {0.00f, 0.00f, 1.00f, 1.f}, {0.30f, 1.00f, 1.00f, 1.f}, {0.45f, 1.00f, 0.55f, 1.f},
+        {1.00f, 0.45f, 1.00f, 1.f}, {0.45f, 0.00f, 1.00f, 1.f}, {0.00f, 1.00f, 0.50f, 1.f}, {0.90f, 0.90f, 0.40f, 1.f},
     };
     return table[std::clamp(slot, 0, 7)];
 }

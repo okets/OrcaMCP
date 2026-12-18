@@ -50,7 +50,7 @@ struct PaintedModifierRef
 // The channel names `paint` takes, in the order tints are made.
 const std::vector<std::string>& paint_channel_names();
 
-// The paint panels' own colours, referenced from the gizmos (TriangleSelectorGUI::enforcers_color / blockers_color).
+// The paint panels' own colours, in the colour set the user chose (ui_colors(): enforcer / blocker).
 ColorRGBA gizmo_enforcer_color();
 ColorRGBA gizmo_blocker_color();
 

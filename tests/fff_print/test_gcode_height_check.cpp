@@ -1,5 +1,6 @@
 #include <catch2/catch_all.hpp>
 
+#include "libslic3r/Machine.hpp"
 #include "libslic3r/libslic3r.h"
 #include "libslic3r/GCode/GCodeProcessor.hpp"
 #include "libslic3r/Layer.hpp"
@@ -34,11 +35,10 @@ constexpr int OVER_PRINTABLE_HEIGHT = 1 << 3;
 // for a Bambu printer or for any other.
 std::string two_layer_gcode(bool bambu, double top_z)
 {
-    GCodeProcessor::s_IsBBLPrinter = bambu;
-    const std::string role = ";" + GCodeProcessor::reserved_tag(GCodeProcessor::ETags::Role) + "Outer wall\n";
+    const std::string role = ";" + GCodeProcessor::reserved_tag(GCodeProcessor::ETags::Role, bambu) + "Outer wall\n";
     const auto layer = [bambu](double z) {
         std::ostringstream tags;
-        tags << ";" << GCodeProcessor::reserved_tag(GCodeProcessor::ETags::Layer_Change) << "\n"
+        tags << ";" << GCodeProcessor::reserved_tag(GCodeProcessor::ETags::Layer_Change, bambu) << "\n"
              << (bambu ? "; Z_HEIGHT: " : ";Z:") << z << "\n";
         return tags.str();
     };
@@ -49,11 +49,10 @@ std::string two_layer_gcode(bool bambu, double top_z)
     return gcode.str();
 }
 
-// Runs `gcode` through a processor configured for a printer of this kind. s_IsBBLPrinter picks the
-// tag table and other tests in this binary change it, so it is pinned here.
+// Runs `gcode` through a processor configured for a printer of this kind; the machine picks the tag table.
 void process_gcode(GCodeProcessor& processor, bool bambu, const std::string& gcode)
 {
-    GCodeProcessor::s_IsBBLPrinter = bambu;
+    processor.set_machine(Machine::from_bambu_flag(bambu));
     FullPrintConfig config;
     config.gcode_flavor.value = gcfMarlinFirmware;
     ScopedTemporaryFile temp(".gcode");
