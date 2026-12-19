@@ -20,7 +20,7 @@
 ## What this is
 
 OrcaMCP is OrcaSlicer with a [Model Context Protocol](https://modelcontextprotocol.io/) server
-built into the application. Point Claude Code, or any MCP client, at it and the agent gets 118
+built into the application. Point Claude Code, or any MCP client, at it and the agent gets 121
 tools that do what you do with the mouse: load and cut models, paint them, change any setting,
 slice, look at the result, and send it to the printer. It runs on your machine and talks to your
 printers over your own network. Nothing goes to a cloud.
@@ -97,6 +97,7 @@ that used to mean an afternoon in menus.
 - "Make three copies and arrange everything."
 - "Mirror it so I get a left-hand version too."
 - "Scale it to exactly 80 mm wide."
+- "Subtract the screw holes from the bracket and union it with the base."
 
 **Painting**
 
@@ -132,6 +133,7 @@ that used to mean an afternoon in menus.
 - "Switch to the 0.6 mm nozzle profile."
 - "Clone my PETG profile as 'PETG fast', raise the speeds 20%, and save it."
 - "Brim ears on the four corners, 8 mm."
+- "Turn on the colour-blind friendly colour set in Preferences."
 
 **Slicing and checking**
 
