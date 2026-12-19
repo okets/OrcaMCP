@@ -18,6 +18,7 @@ using namespace Slic3r;
 using namespace Slic3r::GUI;
 using namespace Slic3r::GUI::OrcaMCP;
 using Catch::Matchers::WithinAbs;
+using Catch::Matchers::WithinRel;
 using json = nlohmann::json;
 
 namespace {
@@ -257,8 +258,7 @@ TEST_CASE("A Mesh Boolean plan applies only to inputs as they were captured", "[
 TEST_CASE("A difference of whole objects cuts primitives placed by their instances", "[McpMeshBoolean][orcamcp]")
 {
     // Cubes centred on their own origin, as the canvas's Add Primitive makes them: a 20 mm one, and a 30 mm tool over its
-    // right half that shares no face plane with it (on faces in one plane MCUT nudges the tool by microns and leaves
-    // slivers, whose volume differs by platform).
+    // right half.
     Model model;
     for (const auto& [size, x] : {std::pair{20., 100.}, std::pair{30., 115.}}) {
         ModelObject& object = *model.add_object();
@@ -270,8 +270,12 @@ TEST_CASE("A difference of whole objects cuts primitives placed by their instanc
     REQUIRE(input);
     MeshBooleanPlan plan = plan_mesh_boolean(*input);
     REQUIRE(plan.has_result());
-    // The half outside the tool is left: x 90..100 of the 20 mm cube.
-    CHECK_THAT(plan.results.front()->volume(), WithinAbs(10. * 20. * 20., 1.));
+    // The half outside the tool is left: x 90..100 of the 20 mm cube, placed by its instance. The volume is summed in
+    // float from coordinates near 100 mm, which compilers round differently (0.05 % over on Windows): checked within 1 %.
+    CHECK_THAT(plan.results.front()->volume(), WithinRel(10. * 20. * 20., 0.01));
     const BoundingBoxf3 box = plan.results.front()->bounding_box();
-    CHECK_THAT(box.size().x(), WithinAbs(10., 0.01));
+    CHECK_THAT(box.min.x(), WithinAbs(90., 0.01));
+    CHECK_THAT(box.max.x(), WithinAbs(100., 0.01));
+    CHECK_THAT(box.size().y(), WithinAbs(20., 0.01));
+    CHECK_THAT(box.size().z(), WithinAbs(20., 0.01));
 }
